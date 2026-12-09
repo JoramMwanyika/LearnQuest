@@ -50,37 +50,10 @@ const subjectArtwork: Partial<Record<SubjectId, { image: string; pos: string }>>
   social: { image: islandSocial, pos: 'center 42%' },
 };
 
-function CompassMedallion({ size = 64 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 80 80" width={size} height={size}>
-      <defs>
-        <linearGradient id="crestGold" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffe57f" />
-          <stop offset="50%" stopColor="#f3a826" />
-          <stop offset="100%" stopColor="#a75610" />
-        </linearGradient>
-      </defs>
-      <circle cx="40" cy="40" r="35" fill="#5e3013" stroke="url(#crestGold)" strokeWidth="5" />
-      <circle cx="40" cy="40" r="27" fill="#1791b8" stroke="#ffe188" strokeWidth="2.5" />
-      <polygon points="40,10 46,34 70,40 46,46 40,70 34,46 10,40 34,34" fill="#ffe68c" stroke="#6c3913" strokeWidth="2" />
-      <polygon points="40,21 44,36 59,40 44,44 40,59 36,44 21,40 36,36" fill="#ff9d2e" />
-      <circle cx="40" cy="40" r="5" fill="#fff8d6" stroke="#6c3913" strokeWidth="2" />
-    </svg>
-  );
-}
-
 function LearnQuestCrest({ tagline, onClick }: { tagline: string; onClick?: () => void }) {
   return (
-    <button type="button" className="lq-crest" onClick={onClick} aria-label={`LearnQuest — ${tagline}`}>
-      <div className="lq-compass-badge" aria-hidden="true">
-        <CompassMedallion size={64} />
-      </div>
-      <div className="lq-wood-board">
-        <span className="lq-logo-text" data-text="LearnQuest">LearnQuest</span>
-      </div>
-      <div className="lq-ribbon">
-        <span>{tagline}</span>
-      </div>
+    <button type="button" className="lq-crest" onClick={onClick} aria-label={`LearnQuest — ${tagline} — Explore, Learn, Grow`}>
+      <img className="lq-crest-image" src="/learnquest-crest.png" alt="" />
     </button>
   );
 }

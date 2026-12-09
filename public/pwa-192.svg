@@ -1,1 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="42" fill="#19b7c9"/><circle cx="96" cy="88" r="58" fill="#b8f0f3"/><path d="M48 112h96l-15 30H64z" fill="#a86c3f"/><path d="M96 34v78H57z" fill="#fff"/><path d="M101 47l35 65h-35z" fill="#ffca58"/><path d="M39 151q57 13 114 0" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe987" />
+      <stop offset=".55" stop-color="#ffb51f" />
+      <stop offset="1" stop-color="#a84d09" />
+    </linearGradient>
+    <radialGradient id="ocean" cx="35%" cy="28%" r="78%">
+      <stop offset="0" stop-color="#22c8f0" />
+      <stop offset="1" stop-color="#07508f" />
+    </radialGradient>
+  </defs>
+  <rect width="192" height="192" rx="42" fill="#082d57" />
+  <circle cx="96" cy="96" r="78" fill="#321907" />
+  <circle cx="96" cy="92" r="72" fill="url(#gold)" stroke="#fff0a2" stroke-width="4" />
+  <circle cx="96" cy="92" r="57" fill="url(#ocean)" stroke="#06345e" stroke-width="5" />
+  <path d="M96 34 108 80 154 92 108 104 96 150 84 104 38 92 84 80Z" fill="url(#gold)" stroke="#512407" stroke-width="4" stroke-linejoin="round" />
+  <path d="m96 49 7 36 36 7-36 7-7 36-7-36-36-7 36-7Z" fill="#ffdf64" />
+  <circle cx="96" cy="92" r="11" fill="#fff3a3" stroke="#a84d09" stroke-width="4" />
+</svg>
