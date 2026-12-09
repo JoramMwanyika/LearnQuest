@@ -1,0 +1,11 @@
+node_modules
+dist
+.vite
+.DS_Store
+.amplify
+amplify_outputs.json
+.env
+.env.*
+!.env.example
+amplify/#current-cloud-backend
+amplify/.temp
