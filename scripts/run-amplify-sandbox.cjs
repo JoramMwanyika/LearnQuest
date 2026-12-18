@@ -15,7 +15,10 @@ if (typeof globalThis.localStorage !== 'undefined' && typeof globalThis.localSto
 
 const ampx = path.resolve(__dirname, '..', 'node_modules', '.bin',
   process.platform === 'win32' ? 'ampx.cmd' : 'ampx');
-const result = spawnSync(ampx, ['sandbox', ...process.argv.slice(2)], {
+// `shell: true` is required to execute the Windows .cmd shim. Quote its path
+// so projects located under directories containing spaces work correctly.
+const command = process.platform === 'win32' ? `"${ampx}"` : ampx;
+const result = spawnSync(command, ['sandbox', ...process.argv.slice(2)], {
   stdio: 'inherit',
   env,
   shell: process.platform === 'win32',

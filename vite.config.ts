@@ -15,6 +15,7 @@ export default defineConfig({
         theme_color: '#13b9cf',
         background_color: '#e9fbff',
         display: 'standalone',
+        orientation: 'any',
         start_url: '/',
         icons: [
           { src: '/pwa-192.svg', sizes: '192x192', type: 'image/svg+xml', purpose: 'any' },
@@ -22,7 +23,9 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'],
+        // Precache every bundled asset the app needs on first load, including
+        // the locally bundled music and images used by the game scenes.
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,avif,gif,mp3,ogg,wav,woff,woff2,ico}'],
         navigateFallback: 'index.html',
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       }
