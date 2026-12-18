@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import {
   Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backpack, BarChart3, Check,
   ChevronDown, ChevronRight, Cloud, Crown, Gem, Globe, Hand, HelpCircle, Languages, Lock, Map,
-  Music2, Plus, RotateCcw, Settings, Sparkles, Sprout, Star, Swords, Trophy, User, Volume2, VolumeX, Wifi, X
+  Maximize, Minimize, Music2, Plus, RotateCcw, Settings, Smartphone, Sparkles, Sprout, Star, Swords, Trophy, User, Volume2, VolumeX, Wifi, X
 } from 'lucide-react';
 import { Authenticator } from '@aws-amplify/ui-react';
 import { labels } from './content';
@@ -99,6 +99,69 @@ export default function App() {
   const [controlInput, setControlInput] = useState<ControlInputState>({ left: false, right: false, up: false, down: false });
   const [actionSignal, setActionSignal] = useState<ActionSignal>({ id: 0, type: 'interact' });
   const [flyToSignal, setFlyToSignal] = useState<FlyToSignal>({ id: 0, islandId: '', autoAlight: false });
+  const [isPhoneLayout, setIsPhoneLayout] = useState(false);
+  const [isLandscape, setIsLandscape] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [dismissLandscapePrompt, setDismissLandscapePrompt] = useState(false);
+
+  useEffect(() => {
+    const updateViewport = () => {
+      setIsPhoneLayout(window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768);
+      setIsLandscape(window.innerWidth > window.innerHeight);
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    window.addEventListener('orientationchange', updateViewport);
+    document.addEventListener('fullscreenchange', updateViewport);
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('orientationchange', updateViewport);
+      document.removeEventListener('fullscreenchange', updateViewport);
+    };
+  }, []);
+
+  useEffect(() => {
+    const gameActive = screen === 'map';
+    document.documentElement.classList.toggle('lq-game-active', gameActive);
+    document.body.classList.toggle('lq-game-active', gameActive);
+    return () => {
+      document.documentElement.classList.remove('lq-game-active');
+      document.body.classList.remove('lq-game-active');
+    };
+  }, [screen]);
+
+  async function enterGameFullscreen() {
+    const page = document.documentElement;
+    try {
+      if (!document.fullscreenElement && page.requestFullscreen) {
+        await page.requestFullscreen({ navigationUI: 'hide' });
+      }
+    } catch {
+      // Some mobile browsers only allow fullscreen for installed PWAs.
+    }
+    try {
+      const orientation = window.screen.orientation as ScreenOrientation & {
+        lock?: (value: 'landscape') => Promise<void>;
+      };
+      if (orientation.lock) await orientation.lock('landscape');
+    } catch {
+      // The rotate prompt remains visible when the browser requires manual rotation.
+    }
+  }
+
+  async function toggleGameFullscreen() {
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+        window.screen.orientation?.unlock?.();
+      } catch {
+        // Keep the game's fullscreen button available if exit is browser-controlled.
+      }
+      return;
+    }
+    await enterGameFullscreen();
+  }
 
   const t = labels[language];
   const currentSubject = subjects.find(s => s.id === subject)!;
@@ -185,6 +248,10 @@ export default function App() {
   }
 
   function chooseSubject(id: SubjectId) {
+    setDismissLandscapePrompt(false);
+    if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768) {
+      void enterGameFullscreen();
+    }
     setSubject(id);
     setBoatIsland(expandedIslandSets[id][0].id);
     setActivePlayIsland(expandedIslandSets[id][0]);
@@ -805,6 +872,23 @@ export default function App() {
             flyToSignal={flyToSignal}
           />
 
+          {isPhoneLayout && !isLandscape && !dismissLandscapePrompt && (
+            <section className="mobile-landscape-prompt" role="dialog" aria-labelledby="mobile-landscape-title">
+              <div className="mobile-landscape-icon" aria-hidden="true"><Smartphone size={34} /></div>
+              <p className="mobile-landscape-eyebrow">PHONE PLAY</p>
+              <h2 id="mobile-landscape-title">Turn your phone sideways</h2>
+              <p className="mobile-landscape-copy">
+                LearnQuest’s adventure controls fit best in landscape. Tap below to try full screen and landscape mode. If your browser blocks either, turn your phone sideways manually.
+              </p>
+              <button type="button" className="mobile-landscape-primary" onClick={() => void enterGameFullscreen()}>
+                <Maximize size={18} /> Try landscape full screen
+              </button>
+              <button type="button" className="mobile-landscape-secondary" onClick={() => setDismissLandscapePrompt(true)}>
+                Continue in portrait
+              </button>
+            </section>
+          )}
+
           {!inBattle && <div className="game-hud-overlay">
             <header className="game-hud-top">
               <div className="hud-left-col">
@@ -925,6 +1009,15 @@ export default function App() {
                       </div>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    className="game-fullscreen-button"
+                    onClick={() => void toggleGameFullscreen()}
+                    aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen and landscape'}
+                    title={isFullscreen ? 'Exit full screen' : 'Full screen and landscape'}
+                  >
+                    {isFullscreen ? <Minimize size={19} /> : <Maximize size={19} />}
+                  </button>
                 </div>
 
                 {/* Google-Earth style Interactive Archipelago Mini-Map */}

@@ -1844,6 +1844,119 @@
 
 .lesson-learning-notes{background:#f5fbf8;border:1px solid #d8eee4;border-radius:13px;padding:10px 13px;margin:10px 0;color:#52766b;font-size:11px;line-height:1.5}.lesson-learning-notes p{margin:4px 0}.lesson-learning-notes strong{color:#276b56}
 
+/* Phone play: use the available viewport and keep movement/actions reachable. */
+html.lq-game-active,
+body.lq-game-active,
+body.lq-game-active #root{
+  width:100%;
+  height:100%;
+  min-height:0;
+  margin:0;
+  overflow:hidden;
+  overscroll-behavior:none;
+}
+body.lq-game-active .game-world-shell{
+  width:100vw;
+  height:100vh;
+  height:100dvh;
+  min-height:0;
+  touch-action:none;
+}
+.mobile-landscape-prompt{
+  position:absolute;
+  z-index:30;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  padding:24px max(22px, env(safe-area-inset-right)) 24px max(22px, env(safe-area-inset-left));
+  text-align:center;
+  color:#fff;
+  background:linear-gradient(145deg,rgba(7,37,79,.97),rgba(10,102,146,.96));
+}
+.mobile-landscape-icon{
+  display:grid;
+  place-items:center;
+  width:62px;
+  height:62px;
+  border:2px solid #ffe28a;
+  border-radius:18px;
+  color:#ffe28a;
+  transform:rotate(90deg);
+}
+.mobile-landscape-eyebrow{margin:18px 0 4px;color:#7de6ef;font-size:11px;font-weight:900;letter-spacing:2px}
+.mobile-landscape-prompt h2{margin:0;font:800 clamp(25px,7vw,36px)/1.1 'Baloo 2',sans-serif}
+.mobile-landscape-copy{width:min(440px,100%);margin:12px 0 20px;color:#d3edf7;font-size:14px;line-height:1.5}
+.mobile-landscape-primary,.mobile-landscape-secondary{
+  min-height:48px;
+  border-radius:14px;
+  font-weight:900;
+}
+.mobile-landscape-primary{display:flex;align-items:center;justify-content:center;gap:9px;width:min(360px,100%);padding:10px 16px;background:linear-gradient(180deg,#ffdc69,#f49a2c);color:#49300a;box-shadow:0 4px 0 #b86719}
+.mobile-landscape-secondary{margin-top:12px;padding:8px 16px;background:transparent;color:#d3edf7}
+.game-fullscreen-button{
+  display:grid;
+  place-items:center;
+  width:42px;
+  height:42px;
+  border:2px solid #fff2bf;
+  border-radius:13px;
+  background:linear-gradient(180deg,#317ed6,#164b9b);
+  color:#fff;
+  box-shadow:0 3px 0 #0e3267;
+}
+
+@media(max-width:768px){
+  .game-world-shell{min-height:0}
+  .game-controls-bar{justify-content:space-between;gap:8px;padding-bottom:max(8px,env(safe-area-inset-bottom));flex-wrap:wrap}
+  .dpad-cluster{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);gap:2px}
+  .dpad-cluster .ctrl-round-btn[aria-label="Move Left"]{grid-column:1;grid-row:2}
+  .dpad-cluster .ctrl-round-btn[aria-label="Sail North"],
+  .dpad-cluster .ctrl-round-btn[aria-label="Jump or Climb Up"]{grid-column:2;grid-row:1}
+  .dpad-cluster .ctrl-round-btn[aria-label="Sail South"],
+  .dpad-cluster .ctrl-round-btn[aria-label="Climb Down"]{grid-column:2;grid-row:3}
+  .dpad-cluster .ctrl-round-btn[aria-label="Move Right"]{grid-column:3;grid-row:2}
+  .ctrl-round-btn{width:48px;height:48px}
+  .action-cluster{justify-content:flex-end;flex-wrap:wrap;gap:5px}
+  .ctrl-action-circle{width:48px;height:48px}
+  .ctrl-action-btn small{font-size:10px}
+  .game-fullscreen-button{width:38px;height:38px}
+}
+
+@media (pointer:coarse) and (orientation:landscape) and (max-height:600px){
+  body.lq-game-active .game-world-shell{height:100dvh;min-height:0}
+  .game-hud-overlay{height:100dvh;min-height:0;padding:max(5px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left))}
+  .game-hud-top{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .mission-hud-card,.overview-title-wrap,.minimap-frame,.game-kito-tip{display:none!important}
+  .hud-left-col,.hud-right-col{gap:0}
+  .hud-left-bar{flex-wrap:nowrap;gap:5px}
+  .overview-profile-card{transform:scale(.82);transform-origin:top left}
+  .overview-back-btn{padding:7px 9px;font-size:10px}
+  .subjects-hud{gap:5px}
+  .hud-counter-pill{min-width:0;padding:6px 8px}
+  .settings-gear-btn{width:38px;height:38px}
+  .game-controls-bar{
+    position:absolute;
+    right:max(10px,env(safe-area-inset-right));
+    bottom:max(8px,env(safe-area-inset-bottom));
+    left:max(10px,env(safe-area-inset-left));
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:8px;
+    padding:0;
+  }
+  .dpad-cluster{flex:none;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:1px}
+  .ctrl-round-btn{width:46px;height:46px}
+  .kito-hint-pill{display:none}
+  .action-cluster{flex:none;flex-wrap:nowrap;justify-content:flex-end;gap:3px;max-width:65vw}
+  .ctrl-action-btn{gap:0;min-width:44px}
+  .ctrl-action-circle{width:44px;height:44px}
+  .ctrl-action-btn small{display:none}
+}
+
 /* Game-style side-scrolling subject carousel */
 @media(min-width:1081px){.subject-islands-grid{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:22px 10px 24px;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#ffd265 #174f79}.subject-island-card{flex:0 0 clamp(220px,20vw,275px);scroll-snap-align:start}.subject-card-icon{display:none}}
 @media(max-width:1080px){.subject-islands-grid{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:22px 5px 22px;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#ffd265 #174f79}.subject-island-card{flex:0 0 min(78vw,300px);scroll-snap-align:center}.island-art-window{height:155px}.subject-card-icon{display:none}}
