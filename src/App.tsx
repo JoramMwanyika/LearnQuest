@@ -42,6 +42,25 @@ import '@aws-amplify/ui-react/styles.css';
 type Screen = 'welcome' | 'subjects' | 'map';
 const initialStats = { xp: 0, completed: 0, pending: 0, bySubject: {} as Record<string, string[]> };
 
+type FullscreenDoc = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+type FullscreenEl = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+function getFullscreenElement(): Element | null {
+  const doc = document as FullscreenDoc;
+  return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+}
+
+function detectPhoneViewport(): boolean {
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  const minDim = Math.min(window.innerWidth, window.innerHeight);
+  return (coarse && minDim <= 680) || minDim <= 540;
+}
+
 const subjectArtwork: Partial<Record<SubjectId, { image: string; pos: string }>> = {
   science: { image: islandScience, pos: 'center 42%' },
   maths: { image: islandMaths, pos: 'center 46%' },
@@ -103,23 +122,87 @@ export default function App() {
   const [isLandscape, setIsLandscape] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [dismissLandscapePrompt, setDismissLandscapePrompt] = useState(false);
+  const userExitedFullscreenRef = useRef(false);
+
+  const enterGameFullscreen = useCallback(async () => {
+    const page = document.documentElement as FullscreenEl;
+    try {
+      if (!getFullscreenElement()) {
+        if (page.requestFullscreen) {
+          await page.requestFullscreen({ navigationUI: 'hide' });
+        } else if (page.webkitRequestFullscreen) {
+          await page.webkitRequestFullscreen();
+        }
+      }
+    } catch {
+      // Some mobile browsers only allow fullscreen after a gesture or for installed PWAs.
+    }
+    try {
+      const orientation = window.screen.orientation as ScreenOrientation & {
+        lock?: (value: 'landscape') => Promise<void>;
+      };
+      if (orientation?.lock) await orientation.lock('landscape');
+    } catch {
+      // The rotate prompt remains visible when the browser requires manual rotation.
+    }
+  }, []);
+
+  const toggleGameFullscreen = useCallback(async () => {
+    const doc = document as FullscreenDoc;
+    if (getFullscreenElement()) {
+      userExitedFullscreenRef.current = true;
+      try {
+        if (doc.exitFullscreen) {
+          await doc.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
+        window.screen.orientation?.unlock?.();
+      } catch {
+        // Keep the fullscreen button available if exit is browser-controlled.
+      }
+      return;
+    }
+    userExitedFullscreenRef.current = false;
+    await enterGameFullscreen();
+  }, [enterGameFullscreen]);
 
   useEffect(() => {
     const updateViewport = () => {
-      setIsPhoneLayout(window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768);
-      setIsLandscape(window.innerWidth > window.innerHeight);
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      setIsPhoneLayout(detectPhoneViewport());
+      setIsLandscape(window.innerWidth >= window.innerHeight);
+      setIsFullscreen(Boolean(getFullscreenElement()));
     };
     updateViewport();
+    if (detectPhoneViewport() && !userExitedFullscreenRef.current) {
+      void enterGameFullscreen();
+    }
+    const orientation = window.screen.orientation;
     window.addEventListener('resize', updateViewport);
     window.addEventListener('orientationchange', updateViewport);
+    orientation?.addEventListener?.('change', updateViewport);
     document.addEventListener('fullscreenchange', updateViewport);
+    document.addEventListener('webkitfullscreenchange', updateViewport);
     return () => {
       window.removeEventListener('resize', updateViewport);
       window.removeEventListener('orientationchange', updateViewport);
+      orientation?.removeEventListener?.('change', updateViewport);
       document.removeEventListener('fullscreenchange', updateViewport);
+      document.removeEventListener('webkitfullscreenchange', updateViewport);
     };
-  }, []);
+  }, [enterGameFullscreen]);
+
+  useEffect(() => {
+    if (!isPhoneLayout || isFullscreen) return;
+    const handleFirstPhoneTap = (event: MouseEvent) => {
+      if (userExitedFullscreenRef.current) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.game-fullscreen-button, .mobile-landscape-secondary')) return;
+      void enterGameFullscreen();
+    };
+    window.addEventListener('click', handleFirstPhoneTap, true);
+    return () => window.removeEventListener('click', handleFirstPhoneTap, true);
+  }, [isPhoneLayout, isFullscreen, enterGameFullscreen]);
 
   useEffect(() => {
     const gameActive = screen === 'map';
@@ -130,38 +213,6 @@ export default function App() {
       document.body.classList.remove('lq-game-active');
     };
   }, [screen]);
-
-  async function enterGameFullscreen() {
-    const page = document.documentElement;
-    try {
-      if (!document.fullscreenElement && page.requestFullscreen) {
-        await page.requestFullscreen({ navigationUI: 'hide' });
-      }
-    } catch {
-      // Some mobile browsers only allow fullscreen for installed PWAs.
-    }
-    try {
-      const orientation = window.screen.orientation as ScreenOrientation & {
-        lock?: (value: 'landscape') => Promise<void>;
-      };
-      if (orientation.lock) await orientation.lock('landscape');
-    } catch {
-      // The rotate prompt remains visible when the browser requires manual rotation.
-    }
-  }
-
-  async function toggleGameFullscreen() {
-    if (document.fullscreenElement) {
-      try {
-        await document.exitFullscreen();
-        window.screen.orientation?.unlock?.();
-      } catch {
-        // Keep the game's fullscreen button available if exit is browser-controlled.
-      }
-      return;
-    }
-    await enterGameFullscreen();
-  }
 
   const t = labels[language];
   const currentSubject = subjects.find(s => s.id === subject)!;
@@ -249,7 +300,8 @@ export default function App() {
 
   function chooseSubject(id: SubjectId) {
     setDismissLandscapePrompt(false);
-    if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768) {
+    userExitedFullscreenRef.current = false;
+    if (detectPhoneViewport()) {
       void enterGameFullscreen();
     }
     setSubject(id);
@@ -561,6 +613,15 @@ export default function App() {
                   <span className="signin-avatar"><User size={15} /></span>
                   <span>{t.signIn}</span>
                 </button>
+                <button
+                  type="button"
+                  className="game-fullscreen-button"
+                  onClick={() => void toggleGameFullscreen()}
+                  aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen and landscape'}
+                  title={isFullscreen ? 'Exit full screen' : 'Full screen and landscape'}
+                >
+                  {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+                </button>
               </div>
             </header>
 
@@ -607,7 +668,16 @@ export default function App() {
                   {t.heroSubPrefix} <strong>{t.heroSubGrades}</strong> {t.heroSubMid} <strong>{t.heroSubSubjects}</strong> {t.heroSubEnd}
                 </p>
 
-                <button type="button" className="adventure-cta" onClick={() => setScreen('subjects')}>
+                <button
+                  type="button"
+                  className="adventure-cta"
+                  onClick={() => {
+                    if (isPhoneLayout && !userExitedFullscreenRef.current) {
+                      void enterGameFullscreen();
+                    }
+                    setScreen('subjects');
+                  }}
+                >
                   <span className="cta-compass" aria-hidden="true">
                     <svg viewBox="0 0 80 80" width="66" height="66">
                       <defs>
@@ -777,6 +847,15 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                <button
+                  type="button"
+                  className="game-fullscreen-button"
+                  onClick={() => void toggleGameFullscreen()}
+                  aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen and landscape'}
+                  title={isFullscreen ? 'Exit full screen' : 'Full screen and landscape'}
+                >
+                  {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+                </button>
               </div>
             </header>
 
@@ -871,23 +950,6 @@ export default function App() {
             actionSignal={actionSignal}
             flyToSignal={flyToSignal}
           />
-
-          {isPhoneLayout && !isLandscape && !dismissLandscapePrompt && (
-            <section className="mobile-landscape-prompt" role="dialog" aria-labelledby="mobile-landscape-title">
-              <div className="mobile-landscape-icon" aria-hidden="true"><Smartphone size={34} /></div>
-              <p className="mobile-landscape-eyebrow">PHONE PLAY</p>
-              <h2 id="mobile-landscape-title">Turn your phone sideways</h2>
-              <p className="mobile-landscape-copy">
-                LearnQuest’s adventure controls fit best in landscape. Tap below to try full screen and landscape mode. If your browser blocks either, turn your phone sideways manually.
-              </p>
-              <button type="button" className="mobile-landscape-primary" onClick={() => void enterGameFullscreen()}>
-                <Maximize size={18} /> Try landscape full screen
-              </button>
-              <button type="button" className="mobile-landscape-secondary" onClick={() => setDismissLandscapePrompt(true)}>
-                Continue in portrait
-              </button>
-            </section>
-          )}
 
           {!inBattle && <div className="game-hud-overlay">
             <header className="game-hud-top">
@@ -1359,6 +1421,30 @@ export default function App() {
       )}
 
       {toast && <div className="toast"><Sparkles size={16}/>{toast}</div>}
+
+      {isPhoneLayout && !isLandscape && !dismissLandscapePrompt && (
+        <section className="mobile-landscape-prompt" role="dialog" aria-labelledby="mobile-landscape-title">
+          <div className="mobile-landscape-icon" aria-hidden="true"><Smartphone size={34} /></div>
+          <p className="mobile-landscape-eyebrow">PHONE PLAY</p>
+          <h2 id="mobile-landscape-title">Open in full screen &amp; landscape</h2>
+          <p className="mobile-landscape-copy">
+            LearnQuest is designed for wide landscape play. Tap below to switch to full screen and landscape mode, or rotate your phone sideways.
+          </p>
+          <button
+            type="button"
+            className="mobile-landscape-primary"
+            onClick={() => {
+              userExitedFullscreenRef.current = false;
+              void enterGameFullscreen();
+            }}
+          >
+            <Maximize size={18} /> Open full screen &amp; landscape
+          </button>
+          <button type="button" className="mobile-landscape-secondary" onClick={() => setDismissLandscapePrompt(true)}>
+            Continue in portrait
+          </button>
+        </section>
+      )}
     </>
   );
 }

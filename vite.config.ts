@@ -14,7 +14,8 @@ export default defineConfig({
         description: 'Offline-first learning adventures for junior secondary learners.',
         theme_color: '#13b9cf',
         background_color: '#e9fbff',
-        display: 'standalone',
+        display: 'fullscreen',
+        display_override: ['fullscreen', 'standalone'],
         orientation: 'landscape',
         start_url: '/',
         icons: [
