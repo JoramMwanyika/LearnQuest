@@ -19,75 +19,80 @@ export class QuestionPanel {
     x: number,
     y: number,
     width: number,
-    onAnswer: (optionIndex: number) => void
+    onAnswer: (optionIndex: number) => void,
+    compact = false
   ) {
-    this.panelW = Math.min(760, Math.max(330, width - 32));
-    this.container = scene.add.container(x, y + 40).setDepth(25).setAlpha(0);
+    this.panelW = Math.min(760, Math.max(320, width - (compact ? 24 : 32)));
+    this.panelH = compact ? 166 : 228;
+    this.container = scene.add.container(x, y + (compact ? 24 : 40)).setDepth(25).setAlpha(0);
 
     this.cardBg = scene.add
       .rectangle(0, 0, this.panelW, this.panelH, 0xfff8e6, 0.97)
-      .setStrokeStyle(3.5, 0x9a551c, 1);
+      .setStrokeStyle(compact ? 2.5 : 3.5, 0x9a551c, 1);
 
     this.headerBadge = scene.add
-      .text(-this.panelW / 2 + 16, -this.panelH / 2 + 12, 'CURRICULUM CHALLENGE', {
+      .text(-this.panelW / 2 + 14, -this.panelH / 2 + (compact ? 8 : 12), 'CURRICULUM CHALLENGE', {
         fontFamily: 'Fredoka, sans-serif',
-        fontSize: '12px',
+        fontSize: compact ? '10px' : '12px',
         fontStyle: 'bold',
         color: '#ffffff',
         backgroundColor: '#1d4ed8',
-        padding: { x: 10, y: 4 },
+        padding: { x: compact ? 8 : 10, y: compact ? 2 : 4 },
       })
       .setOrigin(0, 0);
 
     this.intentBadge = scene.add
-      .text(this.panelW / 2 - 16, -this.panelH / 2 + 12, 'KNOWLEDGE STRIKE', {
+      .text(this.panelW / 2 - 14, -this.panelH / 2 + (compact ? 8 : 12), 'KNOWLEDGE STRIKE', {
         fontFamily: 'Fredoka, sans-serif',
-        fontSize: '12px',
+        fontSize: compact ? '10px' : '12px',
         fontStyle: 'bold',
         color: '#451a03',
         backgroundColor: '#fde047',
-        padding: { x: 10, y: 4 },
+        padding: { x: compact ? 8 : 10, y: compact ? 2 : 4 },
       })
       .setOrigin(1, 0);
 
     this.questionText = scene.add
-      .text(-this.panelW / 2 + 18, -this.panelH / 2 + 44, '', {
+      .text(-this.panelW / 2 + 14, -this.panelH / 2 + (compact ? 30 : 44), '', {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '15px',
+        fontSize: compact ? '12.5px' : '15px',
         fontStyle: 'bold',
         color: '#1e293b',
-        wordWrap: { width: this.panelW - 36 },
+        wordWrap: { width: this.panelW - 28 },
       })
       .setOrigin(0, 0);
 
     this.feedbackText = scene.add
-      .text(0, this.panelH / 2 - 14, '', {
+      .text(0, this.panelH / 2 - (compact ? 6 : 14), '', {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '12.5px',
+        fontSize: compact ? '10.5px' : '12.5px',
         fontStyle: 'bold',
         color: '#b91c1c',
-        wordWrap: { width: this.panelW - 40 },
+        wordWrap: { width: this.panelW - 32 },
         align: 'center',
       })
       .setOrigin(0.5, 1);
 
     this.container.add([this.cardBg, this.headerBadge, this.intentBadge, this.questionText, this.feedbackText]);
 
-    const optW = this.panelW - 36;
+    const optW = this.panelW - (compact ? 28 : 36);
+    const optStartY = compact ? -this.panelH / 2 + 72 : -this.panelH / 2 + 100;
+    const optStep = compact ? 29 : 36;
+    const optH = compact ? 24 : 30;
     for (let i = 0; i < 3; i++) {
-      const oy = -this.panelH / 2 + 100 + i * 36;
+      const oy = optStartY + i * optStep;
       const obg = scene.add
-        .rectangle(0, oy, optW, 30, 0xfffef8, 1)
+        .rectangle(0, oy, optW, optH, 0xfffef8, 1)
         .setStrokeStyle(2, 0xc79248, 1)
         .setInteractive({ useHandCursor: true });
 
       const otxt = scene.add
-        .text(-optW / 2 + 14, oy, '', {
+        .text(-optW / 2 + 12, oy, '', {
           fontFamily: 'Nunito, sans-serif',
-          fontSize: '13.5px',
+          fontSize: compact ? '11.5px' : '13.5px',
           fontStyle: 'bold',
           color: '#291708',
-          wordWrap: { width: optW - 28 },
+          wordWrap: { width: optW - 24 },
         })
         .setOrigin(0, 0.5);
 

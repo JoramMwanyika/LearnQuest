@@ -33,41 +33,60 @@ export class CombatHUD {
     }
   ) {
     const { width, height } = scene.scale;
+    const shortLandscape = height <= 500 && width > height;
 
     // Top-left: Player portrait badge, level, HP
     this.playerTitle = scene.add
-      .text(24, 16, `🧑🏽‍🎓 ${playerName} · Lv.1`, {
+      .text(shortLandscape ? 12 : 24, shortLandscape ? 8 : 16, `🧑🏽‍🎓 ${playerName} · Lv.1`, {
         fontFamily: 'Fredoka, sans-serif',
-        fontSize: '15px',
+        fontSize: shortLandscape ? '12px' : '15px',
         fontStyle: 'bold',
         color: '#ffffff',
         backgroundColor: '#0f3d6e',
-        padding: { x: 12, y: 5 },
+        padding: { x: shortLandscape ? 8 : 12, y: shortLandscape ? 3 : 5 },
       })
       .setDepth(25);
-    this.playerBar = new HealthBar(scene, 118, 56, 185, 14, 110, 0, 0x22c55e);
+    this.playerBar = new HealthBar(
+      scene,
+      shortLandscape ? 86 : 118,
+      shortLandscape ? 38 : 56,
+      shortLandscape ? 140 : 185,
+      shortLandscape ? 11 : 14,
+      110,
+      0,
+      0x22c55e
+    );
     this.playerBar.container.setDepth(25);
 
     // Top-center: Enemy / Boss name, HP, Phase
     this.enemyTitle = scene.add
-      .text(width * 0.5, 14, enemyName, {
+      .text(width * 0.5, shortLandscape ? 6 : 14, enemyName, {
         fontFamily: 'Fredoka, sans-serif',
-        fontSize: '16px',
+        fontSize: shortLandscape ? '13px' : '16px',
         fontStyle: 'bold',
         color: '#fef08a',
         stroke: '#1e1b4b',
-        strokeThickness: 4,
+        strokeThickness: shortLandscape ? 3 : 4,
       })
       .setOrigin(0.5, 0)
       .setDepth(25);
 
-    this.enemyBar = new HealthBar(scene, width * 0.5, 48, 230, 15, enemyMaxHp, enemyMaxShield, 0xef4444);
+    this.enemyBar = new HealthBar(
+      scene,
+      width * 0.5,
+      shortLandscape ? 34 : 48,
+      shortLandscape ? 175 : 230,
+      shortLandscape ? 11 : 15,
+      enemyMaxHp,
+      enemyMaxShield,
+      0xef4444
+    );
     this.enemyBar.container.setDepth(25);
 
     this.phaseTag = scene.add
-      .text(width * 0.5, 68, 'ACTIVE ENCOUNTER', {
+      .text(width * 0.5, shortLandscape ? 49 : 68, 'ACTIVE ENCOUNTER', {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '11px',
+        fontSize: shortLandscape ? '9.5px' : '11px',
         fontStyle: 'bold',
         color: '#bae6fd',
         stroke: '#091529',
@@ -78,25 +97,25 @@ export class CombatHUD {
 
     // Top-right: Gems, Stars & Retreat
     this.topRightText = scene.add
-      .text(width - 115, 18, `💎 ${gems}   ⭐ ${stars}`, {
+      .text(width - (shortLandscape ? 86 : 115), shortLandscape ? 8 : 18, `💎 ${gems}   ⭐ ${stars}`, {
         fontFamily: 'Fredoka, sans-serif',
-        fontSize: '14px',
+        fontSize: shortLandscape ? '11.5px' : '14px',
         fontStyle: 'bold',
         color: '#ffffff',
         backgroundColor: '#1e3a8a',
-        padding: { x: 10, y: 5 },
+        padding: { x: shortLandscape ? 7 : 10, y: shortLandscape ? 4 : 5 },
       })
       .setOrigin(1, 0)
       .setDepth(25);
 
     this.retreatBtn = scene.add
-      .text(width - 20, 18, '↩ Island', {
+      .text(width - (shortLandscape ? 12 : 20), shortLandscape ? 8 : 18, '↩ Island', {
         fontFamily: 'Fredoka, sans-serif',
-        fontSize: '13px',
+        fontSize: shortLandscape ? '11.5px' : '13px',
         fontStyle: 'bold',
         color: '#fffbeb',
         backgroundColor: '#991b1b',
-        padding: { x: 10, y: 6 },
+        padding: { x: shortLandscape ? 8 : 10, y: shortLandscape ? 4 : 6 },
       })
       .setOrigin(1, 0)
       .setDepth(25)
@@ -104,14 +123,25 @@ export class CombatHUD {
     this.retreatBtn.on('pointerdown', () => callbacks.onRetreat());
 
     // Bottom: ComboMeter, AbilityBar, QuestionPanel
-    const compact = width < 760;
-    this.comboMeter = new ComboMeter(scene, compact ? width * 0.5 : Math.min(width * 0.25, 175), compact ? height - 302 : height - 266);
-    this.abilityBar = new AbilityBar(scene, compact ? width * 0.5 : Math.max(width * 0.7, width - 245), compact ? height - 262 : height - 266, callbacks.onAbility);
-    if (compact) {
-      this.comboMeter.container.setScale(0.86);
-      this.abilityBar.container.setScale(0.76);
+    const compact = width < 760 && !shortLandscape;
+    if (shortLandscape) {
+      const panelHeight = 166;
+      const panelY = height - panelHeight * 0.5 - 8;
+      const barY = panelY - panelHeight * 0.5 - 24;
+      this.comboMeter = new ComboMeter(scene, Math.min(width * 0.2, 130), barY);
+      this.abilityBar = new AbilityBar(scene, width - Math.min(width * 0.34, 215), barY, callbacks.onAbility);
+      this.comboMeter.container.setScale(0.76);
+      this.abilityBar.container.setScale(0.78);
+      this.questionPanel = new QuestionPanel(scene, width * 0.5, panelY, width, callbacks.onAnswer, true);
+    } else {
+      this.comboMeter = new ComboMeter(scene, compact ? width * 0.5 : Math.min(width * 0.25, 175), compact ? height - 302 : height - 266);
+      this.abilityBar = new AbilityBar(scene, compact ? width * 0.5 : Math.max(width * 0.7, width - 245), compact ? height - 262 : height - 266, callbacks.onAbility);
+      if (compact) {
+        this.comboMeter.container.setScale(0.86);
+        this.abilityBar.container.setScale(0.76);
+      }
+      this.questionPanel = new QuestionPanel(scene, width * 0.5, height - 126, width, callbacks.onAnswer, false);
     }
-    this.questionPanel = new QuestionPanel(scene, width * 0.5, height - 126, width, callbacks.onAnswer);
   }
 
   updatePlayer(stats: PlayerCombatStats, playerName: string): void {

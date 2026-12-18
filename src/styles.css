@@ -1913,52 +1913,130 @@ body.lq-game-active .game-world-shell{
 
 @media(max-width:768px){
   .game-world-shell{min-height:0}
-  .game-controls-bar{justify-content:space-between;gap:8px;padding-bottom:max(8px,env(safe-area-inset-bottom));flex-wrap:wrap}
-  .dpad-cluster{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);gap:2px}
+  .game-controls-bar{justify-content:space-between;align-items:flex-end;gap:8px;padding-bottom:max(8px,env(safe-area-inset-bottom));flex-wrap:wrap}
+  .dpad-cluster{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:2px}
   .dpad-cluster .ctrl-round-btn[aria-label="Move Left"]{grid-column:1;grid-row:2}
   .dpad-cluster .ctrl-round-btn[aria-label="Sail North"],
   .dpad-cluster .ctrl-round-btn[aria-label="Jump or Climb Up"]{grid-column:2;grid-row:1}
   .dpad-cluster .ctrl-round-btn[aria-label="Sail South"],
   .dpad-cluster .ctrl-round-btn[aria-label="Climb Down"]{grid-column:2;grid-row:3}
   .dpad-cluster .ctrl-round-btn[aria-label="Move Right"]{grid-column:3;grid-row:2}
-  .ctrl-round-btn{width:48px;height:48px}
-  .action-cluster{justify-content:flex-end;flex-wrap:wrap;gap:5px}
-  .ctrl-action-circle{width:48px;height:48px}
+  .ctrl-round-btn{width:46px;height:46px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .action-cluster{justify-content:flex-end;flex-wrap:wrap;gap:6px}
+  .ctrl-action-btn{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .ctrl-action-circle{width:46px;height:46px}
   .ctrl-action-btn small{font-size:10px}
-  .game-fullscreen-button{width:38px;height:38px}
+  .game-fullscreen-button{width:38px;height:38px;flex-shrink:0}
 }
 
 @media (pointer:coarse) and (orientation:landscape) and (max-height:600px){
   body.lq-game-active .game-world-shell{height:100dvh;min-height:0}
-  .game-hud-overlay{height:100dvh;min-height:0;padding:max(5px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left))}
-  .game-hud-top{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .game-hud-overlay{
+    height:100dvh;
+    min-height:0;
+    padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  }
+  .game-hud-top{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    width:100%;
+  }
   .mission-hud-card,.overview-title-wrap,.minimap-frame,.game-kito-tip{display:none!important}
-  .hud-left-col,.hud-right-col{gap:0}
-  .hud-left-bar{flex-wrap:nowrap;gap:5px}
-  .overview-profile-card{transform:scale(.82);transform-origin:top left}
-  .overview-back-btn{padding:7px 9px;font-size:10px}
-  .subjects-hud{gap:5px}
-  .hud-counter-pill{min-width:0;padding:6px 8px}
-  .settings-gear-btn{width:38px;height:38px}
+  .hud-left-col,.hud-right-col{display:flex;flex-direction:row;align-items:center;gap:0}
+  .hud-left-bar{display:flex;align-items:center;flex-wrap:nowrap;gap:6px}
+  .overview-profile-card{
+    transform:none;
+    height:36px;
+    padding:3px 10px 3px 4px;
+    gap:7px;
+    border-radius:14px;
+  }
+  .overview-profile-card .hud-avatar-ring{width:26px;height:26px;font-size:15px}
+  .overview-profile-meta{min-width:106px;gap:2px}
+  .overview-profile-row{gap:6px}
+  .overview-profile-row strong{font-size:12px}
+  .overview-profile-row span{font-size:10px}
+  .overview-xp-bar{height:11px}
+  .overview-xp-bar span{font-size:8px}
+  .overview-back-btn{height:36px;padding:0 11px;font-size:12px;gap:4px;white-space:nowrap}
+  .subjects-hud{display:flex;align-items:center;gap:6px;padding-top:0}
+  .hud-counter-pill{height:36px;min-width:0;padding:3px 5px 3px 9px;gap:5px;font-size:13px}
+  .hud-counter-pill svg{width:15px;height:15px}
+  .hud-plus{width:19px;height:19px}
+  .settings-gear-btn{width:36px;height:36px;flex-shrink:0}
+  .game-fullscreen-button{width:36px;height:36px;border-radius:11px;flex-shrink:0}
   .game-controls-bar{
     position:absolute;
-    right:max(10px,env(safe-area-inset-right));
+    right:max(12px,env(safe-area-inset-right));
     bottom:max(8px,env(safe-area-inset-bottom));
-    left:max(10px,env(safe-area-inset-left));
+    left:max(12px,env(safe-area-inset-left));
     display:flex;
     flex-wrap:nowrap;
     align-items:flex-end;
     justify-content:space-between;
-    gap:8px;
+    gap:10px;
     padding:0;
+    pointer-events:none;
   }
-  .dpad-cluster{flex:none;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:1px}
-  .ctrl-round-btn{width:46px;height:46px}
-  .kito-hint-pill{display:none}
-  .action-cluster{flex:none;flex-wrap:nowrap;justify-content:flex-end;gap:3px;max-width:65vw}
-  .ctrl-action-btn{gap:0;min-width:44px}
-  .ctrl-action-circle{width:44px;height:44px}
-  .ctrl-action-btn small{display:none}
+  .game-controls-bar button{pointer-events:auto;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .dpad-cluster{
+    flex:none;
+    display:grid;
+    grid-template-columns:repeat(3,42px);
+    grid-template-rows:repeat(3,42px);
+    gap:2px;
+    opacity:.92;
+  }
+  .dpad-cluster .ctrl-round-btn[aria-label="Move Left"]{grid-column:1;grid-row:2}
+  .dpad-cluster .ctrl-round-btn[aria-label="Sail North"],
+  .dpad-cluster .ctrl-round-btn[aria-label="Jump or Climb Up"]{grid-column:2;grid-row:1}
+  .dpad-cluster .ctrl-round-btn[aria-label="Sail South"],
+  .dpad-cluster .ctrl-round-btn[aria-label="Climb Down"]{grid-column:2;grid-row:3}
+  .dpad-cluster .ctrl-round-btn[aria-label="Move Right"]{grid-column:3;grid-row:2}
+  .ctrl-round-btn{
+    width:42px;
+    height:42px;
+    border-width:2.5px;
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 3px 0 #0a347a,0 6px 14px rgba(5,28,66,.35);
+  }
+  .ctrl-round-btn svg{width:20px;height:20px}
+  .kito-hint-pill{
+    display:none;
+  }
+  .action-cluster{
+    flex:none;
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:flex-end;
+    justify-content:flex-end;
+    gap:5px;
+    max-width:68vw;
+  }
+  .ctrl-action-btn{
+    gap:2px;
+    min-width:44px;
+    opacity:.94;
+  }
+  .ctrl-action-circle{
+    width:42px;
+    height:42px;
+    border-width:2.5px;
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 3px 0 rgba(5,28,66,.65),0 6px 12px rgba(5,28,66,.32);
+  }
+  .ctrl-action-circle svg{width:19px;height:19px}
+  .ctrl-action-btn small{
+    display:block;
+    font-size:9.5px;
+    line-height:1;
+    max-width:52px;
+    padding:1px 4px;
+    border-radius:6px;
+    background:rgba(7,35,70,.68);
+    color:#fff;
+    text-shadow:none;
+  }
 }
 
 /* Game-style side-scrolling subject carousel */
@@ -2077,6 +2155,23 @@ body.lq-game-active .game-world-shell{
   .lesson-modal,.cloud-modal,.rpg-modal{padding:16px 18px;max-height:94dvh;border-radius:18px}
   .mission-game{height:105px;margin-bottom:8px}
   .lesson-modal h2,.cloud-modal h2{font-size:21px;margin:4px 32px 4px 0}
+}
+
+@media (pointer:coarse) and (orientation:landscape) and (max-width:760px) and (max-height:500px){
+  .overview-profile-meta{min-width:84px}
+  .hud-counter-pill{padding:3px 4px 3px 7px;gap:4px;font-size:12px}
+  .dpad-cluster{grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,38px);gap:1px}
+  .ctrl-round-btn{width:38px;height:38px}
+  .ctrl-round-btn svg{width:18px;height:18px}
+  .action-cluster{gap:3px}
+  .ctrl-action-btn{min-width:40px}
+  .ctrl-action-circle{width:38px;height:38px}
+  .ctrl-action-circle svg{width:17px;height:17px}
+  .ctrl-action-btn small{display:none}
+  .feature-plaques{gap:4px}
+  .wood-plaque{padding:4px 7px}
+  .plaque-title{font-size:10px}
+  .motto-sign{display:none}
 }
 
 
