@@ -20,11 +20,12 @@ import {
   seedLocalLessons,
 } from './offline/db';
 import { syncPendingProgress } from './cloud/sync';
-import type { Island, Language, LearningMode, PlayerInventoryState, PostBattleSummary, StudentMasteryRecord, SubjectId } from './types';
+import type { CurriculumQuestion, Island, Language, LearningMode, PlayerInventoryState, PostBattleSummary, StudentMasteryRecord, SubjectId } from './types';
 import { computeLevelFromXp } from './game/combat/PlayerCombat';
 import { SHIELD_REGISTRY, WEAPON_REGISTRY } from './game/combat/WeaponSystem';
 import type { RewardGrantOutput } from './game/combat/RewardSystem';
-import { getQuestionsForIsland, getQuestionExplanation } from './learning/engine';
+import { generateAIQuestionsForIsland, getQuestionsForIsland, getQuestionExplanation } from './learning/engine';
+import type { QuestionSource } from './ai/questionGenerator';
 import ArmoryModal from './components/ArmoryModal';
 import MasterySummaryModal from './components/MasterySummaryModal';
 import PhaserCanvas, { type ActionSignal, type ControlInputState, type FlyToSignal } from './game/PhaserCanvas';
@@ -86,6 +87,10 @@ export default function App() {
   const [showLesson, setShowLesson] = useState(false);
   const [answer, setAnswer] = useState<number | null>(null);
   const [missionStep, setMissionStep] = useState(0);
+  const [aiQuestions, setAiQuestions] = useState<CurriculumQuestion[] | null>(null);
+  const [questionSource, setQuestionSource] = useState<QuestionSource>('bank');
+  const [isGeneratingQuestions, setIsGeneratingQuestions] = useState(false);
+  const [questionRound, setQuestionRound] = useState(0);
   const [kitoAssistToken, setKitoAssistToken] = useState(0);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [stats, setStats] = useState(initialStats);
@@ -326,6 +331,9 @@ export default function App() {
     setHint('');
     setAnswer(null);
     setMissionStep(0);
+    setAiQuestions(null);
+    setQuestionSource('bank');
+    setQuestionRound(r => r + 1);
     setShowLesson(true);
   }, []);
 
@@ -471,11 +479,39 @@ export default function App() {
     window.speechSynthesis.speak(utterance);
   }
 
-  const missionQuestionList = useMemo(
+  const baseQuestionList = useMemo(
     () => (selected ? getQuestionsForIsland(subject, selected.id, grade) : []),
-    [selected, subject, grade]
+    [selected, subject, grade, questionRound]
   );
+  const missionQuestionList = aiQuestions ?? baseQuestionList;
   const activeCurriculumQuestion = missionQuestionList[missionStep] ?? null;
+
+  async function refreshWithAIQuestions() {
+    if (!selected || isGeneratingQuestions) return;
+    setIsGeneratingQuestions(true);
+    try {
+      const batch = await generateAIQuestionsForIsland({
+        subjectId: subject,
+        islandId: selected.id,
+        grade,
+        language,
+        count: 4,
+        excludeTexts: missionQuestionList.map(q => q.questionText),
+      });
+      setAiQuestions(batch.questions);
+      setQuestionSource(batch.source);
+      setMissionStep(0);
+      setAnswer(null);
+      setHint('');
+      setToast(
+        batch.source === 'ai-live'
+          ? 'Fresh AI questions ready! Answers shuffled.'
+          : 'New randomized questions ready! Answers shuffled.'
+      );
+    } finally {
+      setIsGeneratingQuestions(false);
+    }
+  }
 
   async function completeMission() {
     if (!selected || !activeCurriculumQuestion || answer !== activeCurriculumQuestion.correctAnswer) return;
@@ -1350,13 +1386,33 @@ export default function App() {
                 )}
                 <p><strong>Try it:</strong> {selectedLesson.practice}</p>
               </div>}
-            <button className="listen-button" onClick={() => speak(`${selected.lessonTitle}. ${selected.lessonIntro}`)}><Volume2 size={17}/> Listen to mission</button>
+            <div className="lesson-toolbar">
+              <button className="listen-button" onClick={() => speak(`${selected.lessonTitle}. ${selected.lessonIntro}`)}><Volume2 size={17}/> Listen to mission</button>
+              <button
+                type="button"
+                className="ai-questions-button"
+                disabled={isGeneratingQuestions}
+                onClick={() => void refreshWithAIQuestions()}
+              >
+                <Sparkles size={16}/>
+                {isGeneratingQuestions ? 'Generating...' : 'New AI Questions'}
+              </button>
+            </div>
             <div className="question-card">
-              <span className="question-label">{activeCurriculumQuestion?.difficultyLabel.toUpperCase()} CHALLENGE</span>
+              <div className="question-card-head">
+                <span className="question-label">{activeCurriculumQuestion?.difficultyLabel.toUpperCase()} CHALLENGE</span>
+                <span className={`question-source-badge source-${questionSource}`}>
+                  {questionSource === 'ai-live'
+                    ? 'AI Generated'
+                    : questionSource === 'ai-offline'
+                      ? 'Smart Random AI'
+                      : 'Curriculum Bank'}
+                </span>
+              </div>
               <div className="question-progress"><span>STAGE {missionStep + 1} OF {missionQuestionList.length}</span><div><i style={{ width: `${((missionStep + 1) / Math.max(1, missionQuestionList.length)) * 100}%` }}/></div><b>{activeCurriculumQuestion?.difficultyLabel.toUpperCase()}</b></div>
               <h3>{activeCurriculumQuestion?.questionText}</h3>
               <div className="answer-list">
-                {activeCurriculumQuestion?.options.map((option, i) => <button key={option} className={`answer-option ${answer === i ? 'chosen' : ''}`} onClick={() => setAnswer(i)}><span>{String.fromCharCode(65 + i)}</span>{option}{answer === i && <Check size={18}/>}</button>)}
+                {activeCurriculumQuestion?.options.map((option, i) => <button key={`${activeCurriculumQuestion.questionId}-${i}`} className={`answer-option ${answer === i ? 'chosen' : ''}`} onClick={() => setAnswer(i)}><span>{String.fromCharCode(65 + i)}</span>{option}{answer === i && <Check size={18}/>}</button>)}
               </div>
             </div>
             {hint && <div className="hint-card"><Sparkles size={17}/><div><b>{t.tutor}</b><p>{hint}</p></div></div>}

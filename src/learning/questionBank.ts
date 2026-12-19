@@ -1,4 +1,9 @@
 import { expandedIslandSets, localLessons } from '../curriculum';
+import {
+  generateOfflineRandomQuestions,
+  shuffleQuestionBatch,
+  shuffleQuestionOptions,
+} from '../ai/questionGenerator';
 import type {
   CurriculumQuestion,
   DifficultyName,
@@ -434,18 +439,21 @@ export function getQuestionsForIsland(
   grade = 7
 ): CurriculumQuestion[] {
   const authored = authoredQuestionsByIsland[islandId];
-  if (authored) {
-    return authored.map(q => ({
-      ...q,
-      grade: Math.max(7, grade),
-      subject: subjectId,
-      islandId,
-    }));
-  }
-  return buildGeneratedBankForLesson(subjectId, islandId).map(q => ({
-    ...q,
-    grade: Math.max(q.grade, grade),
-  }));
+  const base = authored
+    ? authored.map(q => ({
+        ...q,
+        grade: Math.max(7, grade),
+        subject: subjectId,
+        islandId,
+      }))
+    : buildGeneratedBankForLesson(subjectId, islandId).map(q => ({
+        ...q,
+        grade: Math.max(q.grade, grade),
+      }));
+
+  // Shuffle options and distribute correct answers evenly across A, B, C, (and D)
+  // so answers are never stuck on option A.
+  return shuffleQuestionBatch(base);
 }
 
 export function getLearningObjectiveForIsland(subjectId: SubjectId, islandId: string): LearningObjective {
@@ -475,12 +483,25 @@ export function getQuestionForDifficulty(
 ): CurriculumQuestion {
   const bank = getQuestionsForIsland(subjectId, islandId, grade);
   const exactPool = bank.filter(q => q.difficulty === difficulty && !excludeIds.includes(q.questionId));
-  if (exactPool.length > 0) return exactPool[0];
+  if (exactPool.length > 0) {
+    const pick = exactPool[Math.floor(Math.random() * exactPool.length)];
+    return shuffleQuestionOptions(pick);
+  }
 
   const unused = bank.filter(q => !excludeIds.includes(q.questionId));
   if (unused.length > 0) {
-    // pick closest difficulty
-    return [...unused].sort((a, b) => Math.abs(a.difficulty - difficulty) - Math.abs(b.difficulty - difficulty))[0];
+    // Pick randomly among the closest difficulty options
+    const sorted = [...unused].sort((a, b) => Math.abs(a.difficulty - difficulty) - Math.abs(b.difficulty - difficulty));
+    const bestDiff = Math.abs(sorted[0].difficulty - difficulty);
+    const closest = sorted.filter(q => Math.abs(q.difficulty - difficulty) === bestDiff);
+    const pick = closest[Math.floor(Math.random() * closest.length)];
+    return shuffleQuestionOptions(pick);
   }
-  return bank.find(q => q.difficulty === difficulty) ?? bank[0];
+
+  // Once the curated questions have been seen in a long battle or replay,
+  // generate a fresh randomized question variation automatically!
+  const fresh = generateOfflineRandomQuestions(subjectId, islandId, grade, 1);
+  if (fresh.length > 0) return shuffleQuestionOptions(fresh[0]);
+
+  return shuffleQuestionOptions(bank.find(q => q.difficulty === difficulty) ?? bank[0]);
 }

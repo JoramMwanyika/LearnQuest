@@ -62,7 +62,7 @@ npm run build
 npm run preview
 ```
 
-## 6. Connect GitHub and deploy to Amplify Hosting
+## 6. Deploy with AWS Amplify Hosting
 
 1. Push this repository to GitHub.
 2. Open AWS Amplify Console.
@@ -72,6 +72,8 @@ npm run preview
 6. Deploy and open the generated public HTTPS URL.
 
 Amplify Hosting builds from the repository. It does not require manually uploading the `dist` folder when Git-based deployment is configured.
+
+**Current LearnQuest hosting setup:** the deployed Amplify app is a manual-deploy app and is not connected to GitHub. Its `main` branch has automatic builds disabled, so pushing a commit alone does not publish it. Build with `npm run build`, then upload the contents of `dist/` to that Amplify branch using the Amplify manual deployment flow. Check the deployment job and public branch URL after upload. To make future pushes deploy automatically, connect the Amplify app to this repository and enable builds for `main`.
 
 ## 7. Student progress and cloud sync
 
@@ -164,7 +166,7 @@ The Amplify Gen 2 backend remains in `amplify/`:
 - `LessonPackage` model for future downloadable content package metadata.
 - Local-first Dexie progress store. The Sync action sends pending progress events to Amplify Data when online and authenticated.
 
-The game, curriculum and offline hints are client-side so the basic learning loop can run without a connection. Provision the backend with `npm run sandbox` before testing authenticated cloud sync. The checked-in `amplify_outputs.json` is a placeholder and must be generated for your AWS environment.
+The game, curriculum and offline hints are client-side so the basic learning loop can run without a connection. Provision your own backend with `npm run sandbox` before testing authenticated cloud sync. The generated `amplify_outputs.json` contains environment-specific endpoints and identifiers; use the outputs from your own sandbox or hosted branch rather than copying another environment's configuration.
 
 ### Run and deploy
 
@@ -207,8 +209,24 @@ LearnQuest integrates curriculum-driven RPG combat directly into Phaser 3 island
 
 - **Auth (`amplify/auth/resource.ts`)**: Cognito Email Auth with `admin` and `teacher` groups.
 - **Data (`amplify/data/resource.ts`)**: DynamoDB models for `Player`, `CurriculumQuestion`, `LearningObjective`, `Enemy`, `BattleStage`, `Boss`, `Weapon`, `PlayerInventory`, `BattleSession`, `BattleEvent`, `StudentMastery`, `IslandProgress`, `RewardTransaction` (plus legacy `StudentProfile`, `ProgressEvent`, `CurriculumTopic`, etc.).
-- **Lambda Validation (`amplify/functions/validate-combat/`)**: `validateCombatAnswer` query & `processCombatReward` mutation enforcing server-side answer verification, idempotency protection by `transactionId`, bounded reward calculation, and structured CloudWatch JSON logging.
+- **Lambda Validation (`amplify/functions/validate-combat/`)**: `validateCombatAnswer` query and `processCombatReward` mutation with bounded reward calculation and structured CloudWatch JSON logging. Duplicate suppression currently uses an in-memory Lambda set, so it is not durable idempotency across cold starts.
 - **Storage (`amplify/storage/resource.ts`)**: S3 bucket `learnQuestLearningAssets` (`lesson-packages/*`, `game-assets/*`, `student-uploads/{entity_id}/*`).
+
+### How the AWS Amplify skills were used
+
+In this README, “AWS skills” means the engineering guidance used to build and operate the AWS backend. The Amplify skill is a reference for this work; it is not a service or package running inside the game. The repository is **Amplify Gen 2** (`amplify/backend.ts`, `define*` resources and `ampx` commands), so its setup and deployment follow the Gen 2 workflow.
+
+| AWS capability | Where it appears | How LearnQuest uses it |
+| --- | --- | --- |
+| Amplify Gen 2 backend | `amplify/backend.ts` | Composes the auth, data, storage and validation resources. `npm run sandbox` runs the local Gen 2 sandbox; repository-connected Amplify builds use `npx ampx pipeline-deploy`. |
+| Amazon Cognito through Amplify Auth | `amplify/auth/resource.ts`, `src/main.tsx`, `src/App.tsx` | Email sign-in with `admin` and `teacher` groups. The React `Authenticator` handles the web sign-in flow. Cloud sync requires a signed-in user; the local learning loop does not. |
+| Amplify Data / AWS AppSync | `amplify/data/resource.ts`, `src/cloud/sync.ts` | A typed GraphQL API exposes student, progress, curriculum and battle models. User-owned records use owner authorization; curriculum records allow authenticated reads and admin writes. `generateClient<Schema>()` sends queued progress and battle data when online. |
+| AWS Lambda resolvers | `amplify/functions/validate-combat/`, `amplify/data/resource.ts` | `validateCombatAnswer` and `processCombatReward` are authenticated AppSync operations handled by the Lambda. The current frontend sync calls `processCombatReward`; it does not call `validateCombatAnswer`. The handler writes structured log events for CloudWatch. |
+| Amazon S3 through Amplify Storage | `amplify/storage/resource.ts` | Authenticated users can read lesson packages and game assets. Student uploads are scoped to the signed-in identity under `student-uploads/{entity_id}/`. |
+| Amplify Hosting | `amplify.yml` | Vite builds into `dist/`. The build file includes a Gen 2 backend pipeline step for a Git-connected Amplify app. The currently deployed app is manually deployed, has no Git provider attached, and has automatic builds disabled: a Git push alone does not publish the site. |
+| Offline-first storage | `src/offline/db.ts`, `src/cloud/sync.ts` | Dexie/IndexedDB is the local source of progress. AWS is an optional sync target; pending records remain on-device when offline or signed out. The PWA service worker caches the built app shell and bundled assets. |
+
+The AWS guidance was applied to keep the frontend config separate from resource definitions, use Cognito-backed authorization for cloud records, scope S3 access by path, and check the build/deployment output. It does not mean every model or resolver is already used by the UI. In particular, combat reward de-duplication currently uses a Lambda in-memory set, which is not durable across cold starts; production rewards need a persistent conditional write keyed by `transactionId` before relying on it for idempotency.
 
 ### Environment Variables
 

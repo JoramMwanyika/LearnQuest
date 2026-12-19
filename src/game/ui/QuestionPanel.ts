@@ -75,24 +75,30 @@ export class QuestionPanel {
 
     this.container.add([this.cardBg, this.headerBadge, this.intentBadge, this.questionText, this.feedbackText]);
 
-    const optW = this.panelW - (compact ? 28 : 36);
-    const optStartY = compact ? -this.panelH / 2 + 72 : -this.panelH / 2 + 100;
-    const optStep = compact ? 29 : 36;
-    const optH = compact ? 24 : 30;
-    for (let i = 0; i < 3; i++) {
-      const oy = optStartY + i * optStep;
+    const useGrid = compact;
+    const totalPad = compact ? 28 : 36;
+    const colGap = 10;
+    const optW = useGrid ? (this.panelW - totalPad - colGap) / 2 : this.panelW - totalPad;
+    const optStartY = compact ? -this.panelH / 2 + 80 : -this.panelH / 2 + 88;
+    const optStep = compact ? 38 : 32;
+    const optH = compact ? 31 : 27;
+    for (let i = 0; i < 4; i++) {
+      const col = useGrid ? i % 2 : 0;
+      const row = useGrid ? Math.floor(i / 2) : i;
+      const ox = useGrid ? (col === 0 ? -(optW + colGap) / 2 : (optW + colGap) / 2) : 0;
+      const oy = optStartY + row * optStep;
       const obg = scene.add
-        .rectangle(0, oy, optW, optH, 0xfffef8, 1)
+        .rectangle(ox, oy, optW, optH, 0xfffef8, 1)
         .setStrokeStyle(2, 0xc79248, 1)
         .setInteractive({ useHandCursor: true });
 
       const otxt = scene.add
-        .text(-optW / 2 + 12, oy, '', {
+        .text(ox - optW / 2 + 10, oy, '', {
           fontFamily: 'Nunito, sans-serif',
-          fontSize: compact ? '11.5px' : '13.5px',
+          fontSize: compact ? '10.5px' : '12.5px',
           fontStyle: 'bold',
           color: '#291708',
-          wordWrap: { width: optW - 24 },
+          wordWrap: { width: optW - 18 },
         })
         .setOrigin(0, 0.5);
 
@@ -137,7 +143,7 @@ export class QuestionPanel {
         this.optionTexts[i].setVisible(true).setText(`${String.fromCharCode(65 + i)}.  ${opt}`);
       }
     });
-    for (let i = q.options.length; i < 3; i++) {
+    for (let i = q.options.length; i < 4; i++) {
       this.optionBgs[i]?.setVisible(false);
       this.optionTexts[i]?.setVisible(false);
     }

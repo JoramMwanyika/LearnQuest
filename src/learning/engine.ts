@@ -77,3 +77,9 @@ export function recommendNextLearningAction(
 }
 
 export { getQuestionsForIsland, getQuestionForDifficulty };
+export {
+  generateAIQuestionsForIsland,
+  generateOfflineRandomQuestions,
+  shuffleQuestionBatch,
+  shuffleQuestionOptions,
+} from '../ai/questionGenerator';
