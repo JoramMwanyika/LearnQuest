@@ -157,6 +157,27 @@ This build adds a cinematic animated welcome screen, React page transitions, flo
 
 Select **Ask Kito for a hint** in a mission. The app displays the curriculum hint, calls browser speech synthesis in English or Kiswahili, and emits a `kito:assist` Phaser game event. The MissionScene responds by animating Kito flying in from off-screen, hovering beside the challenge and showing a speech bubble before flying away. This is a local retrieval tutor and browser TTS—not a generative offline LLM or neural speech engine.
 
+### Planned conversational Kito tutor
+
+The conversational AI tutor is a proposed extension; it is not implemented yet. Keep the existing local hints as the offline fallback and use this AWS request path when online:
+
+```text
+React chat UI → Amplify Data custom query → Lambda → Amazon Bedrock Converse API
+```
+
+Implementation direction:
+
+1. Add an Amplify Gen 2 function under `amplify/functions/` and expose it as an authenticated custom operation in `amplify/data/resource.ts`.
+2. Have the Lambda call Amazon Bedrock's Converse API. Grant only the required model invocation permission and keep AWS credentials and model access out of browser code.
+3. Send only the learner's message, a short bounded conversation history, and learning context (grade, subject, island/topic, language, current question, and attempt context). Do not send unnecessary personal data.
+4. Set Kito's prompt to guide the learner step by step, use age-appropriate English or Kiswahili, stay on the current lesson, and give hints before revealing answers.
+5. Apply Amazon Bedrock Guardrails, validate and limit request size/turns, rate-limit by signed-in user, and monitor errors, latency, and usage with Amazon CloudWatch. Avoid logging full conversations.
+6. On offline mode or request failure, fall back to `getOfflineHint` and `getQuestionTutorHint` in `src/ai/tutor.ts`.
+
+Start without a knowledge base by passing teacher-reviewed lesson context directly. If Kito later needs to search a larger approved content library, consider Amazon Bedrock Knowledge Bases with source material in S3. Check model availability and pricing in the target AWS Region before choosing a model.
+
+AWS references: [Amplify Gen 2 custom business logic](https://docs.amplify.aws/react/build-a-backend/data/custom-business-logic/), [Amazon Bedrock Converse](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html), and [Guardrails with Converse](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html).
+
 ### Backend connection
 
 The Amplify Gen 2 backend remains in `amplify/`:
@@ -180,6 +201,10 @@ npm run build
 ```
 
 Connect the GitHub repository to AWS Amplify Hosting and use the included `amplify.yml` build settings. Do not commit AWS credentials or generated secrets.
+
+#### Amplify deployment troubleshooting
+
+This repository's `amplify.yml` runs `npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID` before building the Vite frontend. When an Amplify Console job fails, open the job's **Build** log and find the first failing command; backend provisioning and frontend build errors need different fixes. Confirm the app is connected to the intended repository and branch, the build has the required `AWS_APP_ID` and `AWS_BRANCH` context, and the configured AWS role can deploy the Amplify Gen 2 resources. After fixing the cause, start a new deployment from the Amplify Console or push a commit if branch builds are enabled. For a manual-deploy app, build with `npm run build` and publish the contents of `dist/` using the Amplify manual deployment flow.
 
 ---
 
