@@ -2,7 +2,7 @@
   "name": "learnquest-final",
   "deploy": {
     "install": "npm ci",
-    "build": "npx ampx generate outputs --app-id $AMPLIFY_APP_ID --branch $AMPLIFY_BRANCH --out-dir . && npm run build",
+    "build": "if [ -z \"$AMPLIFY_APP_ID\" ] || [ -z \"$AMPLIFY_BRANCH\" ]; then echo 'Set AMPLIFY_APP_ID and AMPLIFY_BRANCH to the deployed Gen 2 backend app ID and branch' >&2; exit 1; fi; npx ampx generate outputs --app-id \"$AMPLIFY_APP_ID\" --branch \"$AMPLIFY_BRANCH\" --out-dir . && npm run build",
     "output_directory": "dist"
   },
   "spa_fallback": "/index.html"
