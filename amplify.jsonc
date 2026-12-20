@@ -1,0 +1,9 @@
+{
+  "name": "learnquest-final",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npx ampx generate outputs --app-id $AMPLIFY_APP_ID --branch $AMPLIFY_BRANCH --out-dir . && npm run build",
+    "output_directory": "dist"
+  },
+  "spa_fallback": "/index.html"
+}

@@ -73,7 +73,7 @@ npm run preview
 
 Amplify Hosting builds from the repository. It does not require manually uploading the `dist` folder when Git-based deployment is configured.
 
-**Current LearnQuest hosting setup:** the deployed Amplify app is a manual-deploy app and is not connected to GitHub. Its `main` branch has automatic builds disabled, so pushing a commit alone does not publish it. Build with `npm run build`, then upload the contents of `dist/` to that Amplify branch using the Amplify manual deployment flow. Check the deployment job and public branch URL after upload. To make future pushes deploy automatically, connect the Amplify app to this repository and enable builds for `main`.
+**Current LearnQuest production target:** AWS Amplify Gen 3 app `learnquest-final`, environment `production`. Its build is configured in `amplify.jsonc` and publishes the Vite output from `dist/`. The Gen 2 backend remains defined under `amplify/`.
 
 ## 7. Student progress and cloud sync
 
@@ -200,11 +200,11 @@ npm run dev
 npm run build
 ```
 
-Connect the GitHub repository to AWS Amplify Hosting and use the included `amplify.yml` build settings. Do not commit AWS credentials or generated secrets.
+For the Gen 3 production app, use the included `amplify.jsonc` build settings. `amplify.yml` is the legacy Gen 2/Amplify Hosting pipeline configuration and does not configure the Gen 3 deployment. Do not commit AWS credentials or generated secrets.
 
 #### Amplify deployment troubleshooting
 
-This repository's `amplify.yml` runs `npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID`, then runs `npx ampx generate outputs --branch $AWS_BRANCH --app-id $AWS_APP_ID` before building the Vite frontend. The outputs command creates the ignored `amplify_outputs.json` file that `src/main.tsx` imports. When an Amplify Console job fails, open the job's **Build** log and find the first failing command; backend provisioning and frontend build errors need different fixes. Confirm the app is connected to the intended repository and branch, the build has the required `AWS_APP_ID` and `AWS_BRANCH` context, and the configured AWS role can deploy the Gen 2 backend and read the deployed environment outputs. After fixing the cause, start a new deployment from the Amplify Console or push a commit if branch builds are enabled. For a manual-deploy app, build with `npm run build` and publish the contents of `dist/` using the Amplify manual deployment flow.
+The Gen 3 deployment reads `amplify.jsonc`. Its build runs `ampx generate outputs` before `npm run build`, creating the ignored `amplify_outputs.json` file imported by `src/main.tsx`. Set `AMPLIFY_APP_ID` to the Amplify Gen 2 backend app ID and `AMPLIFY_BRANCH` to its deployed backend branch in the Gen 3 `production` environment. The build role must be allowed to read that backend deployment. `AWS_APP_ID` and `AWS_BRANCH` are not Gen 3 build variables. When a deployment fails, inspect its build log and use the first failing command to distinguish output-generation failures from frontend compile failures.
 
 ---
 
@@ -248,7 +248,7 @@ In this README, “AWS skills” means the engineering guidance used to build an
 | Amplify Data / AWS AppSync | `amplify/data/resource.ts`, `src/cloud/sync.ts` | A typed GraphQL API exposes student, progress, curriculum and battle models. User-owned records use owner authorization; curriculum records allow authenticated reads and admin writes. `generateClient<Schema>()` sends queued progress and battle data when online. |
 | AWS Lambda resolvers | `amplify/functions/validate-combat/`, `amplify/data/resource.ts` | `validateCombatAnswer` and `processCombatReward` are authenticated AppSync operations handled by the Lambda. The current frontend sync calls `processCombatReward`; it does not call `validateCombatAnswer`. The handler writes structured log events for CloudWatch. |
 | Amazon S3 through Amplify Storage | `amplify/storage/resource.ts` | Authenticated users can read lesson packages and game assets. Student uploads are scoped to the signed-in identity under `student-uploads/{entity_id}/`. |
-| Amplify Hosting | `amplify.yml` | Vite builds into `dist/`. The build file includes a Gen 2 backend pipeline step for a Git-connected Amplify app. The currently deployed app is manually deployed, has no Git provider attached, and has automatic builds disabled: a Git push alone does not publish the site. |
+| Amplify Gen 3 | `amplify.jsonc` | Builds Vite into `dist/` and generates the Gen 2 backend client outputs before compiling the frontend. |
 | Offline-first storage | `src/offline/db.ts`, `src/cloud/sync.ts` | Dexie/IndexedDB is the local source of progress. AWS is an optional sync target; pending records remain on-device when offline or signed out. The PWA service worker caches the built app shell and bundled assets. |
 
 The AWS guidance was applied to keep the frontend config separate from resource definitions, use Cognito-backed authorization for cloud records, scope S3 access by path, and check the build/deployment output. It does not mean every model or resolver is already used by the UI. In particular, combat reward de-duplication currently uses a Lambda in-memory set, which is not durable across cold starts; production rewards need a persistent conditional write keyed by `transactionId` before relying on it for idempotency.
