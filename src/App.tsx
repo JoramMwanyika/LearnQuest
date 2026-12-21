@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import {
   Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backpack, BarChart3, Check,
   ChevronDown, ChevronRight, Cloud, Crown, Gem, Globe, Hand, HelpCircle, Languages, Lock, Map,
-  Maximize, Minimize, Music2, Plus, RotateCcw, Settings, Smartphone, Sparkles, Sprout, Star, Swords, Trophy, User, Volume2, VolumeX, Wifi, X
+  Maximize, Minimize, Mic, Music2, Plus, RotateCcw, Settings, Smartphone, Sparkles, Sprout, Star, Swords, Trophy, User, Volume2, VolumeX, Wifi, X
 } from 'lucide-react';
 import { Authenticator } from '@aws-amplify/ui-react';
 import { labels } from './content';
@@ -27,7 +27,9 @@ import type { RewardGrantOutput } from './game/combat/RewardSystem';
 import { generateAIQuestionsForIsland, getQuestionsForIsland, getQuestionExplanation } from './learning/engine';
 import type { QuestionSource } from './ai/questionGenerator';
 import ArmoryModal from './components/ArmoryModal';
+import KitoTutorModal from './components/KitoTutorModal';
 import MasterySummaryModal from './components/MasterySummaryModal';
+import type { KitoTutorContext } from './ai/kitoConversation';
 import PhaserCanvas, { type ActionSignal, type ControlInputState, type FlyToSignal } from './game/PhaserCanvas';
 import type { InteractPrompt } from './game/scenes';
 import landingBg from './assets/landing-bg.jpg';
@@ -112,6 +114,7 @@ export default function App() {
   const [inventory, setInventory] = useState<PlayerInventoryState>(DEFAULT_INVENTORY);
   const [masteryRecords, setMasteryRecords] = useState<StudentMasteryRecord[]>([]);
   const [showMasteryModal, setShowMasteryModal] = useState(false);
+  const [showKitoTutor, setShowKitoTutor] = useState(false);
   const [latestSummary, setLatestSummary] = useState<PostBattleSummary | null>(null);
   const pendingSummaryRef = useRef<PostBattleSummary | null>(null);
   const [inBattle, setInBattle] = useState(false);
@@ -485,6 +488,33 @@ export default function App() {
   );
   const missionQuestionList = aiQuestions ?? baseQuestionList;
   const activeCurriculumQuestion = missionQuestionList[missionStep] ?? null;
+
+  const kitoTutorContext = useMemo<KitoTutorContext>(
+    () => ({
+      subjectId: subject,
+      subjectName: language === 'sw' ? currentSubject.sw : currentSubject.name,
+      island: showLesson && selected ? selected : activePlayIsland,
+      grade,
+      language,
+      playMode: showLesson ? 'lesson' : playMode,
+      activeQuestion: showLesson ? activeCurriculumQuestion : null,
+      lessonObjective: selectedLesson?.objective,
+      vocabulary: selectedLesson?.vocabulary,
+      playerName: 'Alex',
+    }),
+    [
+      subject,
+      language,
+      currentSubject,
+      showLesson,
+      selected,
+      activePlayIsland,
+      grade,
+      playMode,
+      activeCurriculumQuestion,
+      selectedLesson,
+    ]
+  );
 
   async function refreshWithAIQuestions() {
     if (!selected || isGeneratingQuestions) return;
@@ -1271,15 +1301,11 @@ export default function App() {
                 className="kito-hint-pill"
                 onClick={() => {
                   triggerAction('kito');
-                  const msg = playMode === 'sailing'
-                    ? `Sail near ${activePlayIsland.name}'s wooden dock and press Alight, or click any island on the top-right mini-map!`
-                    : getOfflineHint(activePlayIsland, language);
-                  setToast(msg);
-                  speak(msg);
+                  setShowKitoTutor(true);
                 }}
               >
                 <span className="kito-pill-owl">🦉</span>
-                <span>Ask Kito for a Hint</span>
+                <span>{language === 'sw' ? 'Ongea na Kito' : 'Talk with Kito'}</span>
               </button>
 
               <div className="action-cluster">
@@ -1390,6 +1416,16 @@ export default function App() {
               <button className="listen-button" onClick={() => speak(`${selected.lessonTitle}. ${selected.lessonIntro}`)}><Volume2 size={17}/> Listen to mission</button>
               <button
                 type="button"
+                className="listen-button kito-talk-btn"
+                onClick={() => {
+                  window.speechSynthesis?.cancel();
+                  setShowKitoTutor(true);
+                }}
+              >
+                <Mic size={16}/> {language === 'sw' ? 'Ongea na Kito' : 'Talk with Kito'}
+              </button>
+              <button
+                type="button"
                 className="ai-questions-button"
                 disabled={isGeneratingQuestions}
                 onClick={() => void refreshWithAIQuestions()}
@@ -1475,6 +1511,12 @@ export default function App() {
           onLaunchStudyMode={launchStudyMode}
         />
       )}
+
+      <KitoTutorModal
+        isOpen={showKitoTutor}
+        context={kitoTutorContext}
+        onClose={() => setShowKitoTutor(false)}
+      />
 
       {toast && <div className="toast"><Sparkles size={16}/>{toast}</div>}
 
