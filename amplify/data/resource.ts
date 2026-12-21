@@ -1,5 +1,6 @@
 import { a, defineData, type ClientSchema } from '@aws-amplify/backend';
 import { validateCombat } from '../functions/validate-combat/resource';
+import { kitoTutor } from '../functions/kito-tutor/resource';
 
 const schema = a.schema({
   StudentProfile: a.model({
@@ -259,7 +260,23 @@ const schema = a.schema({
     .returns(a.json())
     .handler(a.handler.function(validateCombat))
     .authorization(allow => [allow.authenticated()]),
-}).authorization(allow => [allow.resource(validateCombat)]);
+
+  askKitoTutor: a.query()
+    .arguments({
+      userMessage: a.string().required(),
+      language: a.string(),
+      grade: a.integer(),
+      subjectName: a.string(),
+      islandName: a.string(),
+      lessonTitle: a.string(),
+      questionText: a.string(),
+      wasInterrupted: a.boolean(),
+      messagesJson: a.string(),
+    })
+    .returns(a.json())
+    .handler(a.handler.function(kitoTutor))
+    .authorization(allow => [allow.authenticated()]),
+}).authorization(allow => [allow.resource(validateCombat), allow.resource(kitoTutor)]);
 
 export type Schema = ClientSchema<typeof schema>;
 

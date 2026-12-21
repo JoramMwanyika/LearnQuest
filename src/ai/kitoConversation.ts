@@ -1,4 +1,10 @@
 import type { CurriculumQuestion, Island, Language, SubjectId } from '../types';
+import { askKitoBedrock } from '../cloud/kitoClient';
+import {
+  tryAnswerDateOrTime,
+  tryFetchWikipediaKnowledge,
+  trySolveMathQuestion,
+} from './kitoKnowledge';
 
 export type VoiceTurnState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'paused';
 export type PauseSensitivity = 'relaxed' | 'natural' | 'snappy';
@@ -516,21 +522,38 @@ function buildOfflineConversationalReply(params: {
     );
   }
 
-  // 15. General question from the learner
-  if (clean.endsWith('?') || /^(what|why|how|when|where|can|could|should|is|are|do|does|je)\b/i.test(lower)) {
+  // 2b. Meta-questions about Kito's capabilities / what Kito can teach
+  if (/\b(what can you teach|what else can you|what can you do|what do you know|help me with|apart from|other than|besides|unaweza kunifundisha|unaweza kufanya nini|unajua nini)\b/.test(lower)) {
     return makeReply(
-      pickFresh(
-        sw
-          ? [
-              `${lead}Hilo ni swali zuri! Kwa ${island.lessonTitle}, jibu linahusiana na hili: ${firstSentence} Hii inajibu ulichokuwa unajiuliza?`,
-              `${lead}Nafurahi umeuliza. ${secondSentence} Ungependa nitoe mfano pia?`,
-            ]
-          : [
-              `${lead}Really good question. For ${island.lessonTitle}, the key is that ${firstSentence.charAt(0).toLowerCase() + firstSentence.slice(1)} Does that answer what you were wondering?`,
-              `${lead}I'm glad you asked! Think of it this way: ${secondSentence} Want to go deeper on that part?`,
-            ],
-        kitoHistory
-      )
+      sw
+        ? `${lead}Ninaweza kukufundisha mambo mengi sana mbali na ${island.name}! Kama vile Sayansi, Hisabati, Kiingereza, Kiswahili, Masomo ya Jamii, Kilimo, Teknolojia, Sanaa, na Afya. Pia tunaweza kufanya hesabu za haraka, kujibu maswali ya dunia nzima, au nikupe chemsha bongo. Ungependa tuchague nini?`
+        : `${lead}Lots more than just ${island.name}! I can help with Maths, Science, English, Kiswahili, Social Studies, Agriculture, Pre-Tech, Creative Arts, and Health. We can also solve math problems, explore history and science facts, or just quiz each other on anything you're curious about. What sounds fun?`
+    );
+  }
+
+  // 15. General question from the learner — only reference the lesson if it actually relates!
+  const lessonOverlap = countOverlap(clean, `${island.lessonTitle} ${island.subtitle} ${island.lessonIntro} ${coreExplanation}`);
+  if (clean.endsWith('?') || /^(what|why|how|when|where|can|could|should|is|are|do|does|je)\b/i.test(lower)) {
+    if (lessonOverlap >= 1) {
+      return makeReply(
+        pickFresh(
+          sw
+            ? [
+                `${lead}Hilo ni swali zuri! Kwa ${island.lessonTitle}, jibu linahusiana na hili: ${firstSentence} Hii inajibu ulichokuwa unajiuliza?`,
+                `${lead}Nafurahi umeuliza. ${secondSentence} Ungependa nitoe mfano pia?`,
+              ]
+            : [
+                `${lead}Really good question. For ${island.lessonTitle}, the key is that ${firstSentence.charAt(0).toLowerCase() + firstSentence.slice(1)} Does that answer what you were wondering?`,
+                `${lead}I'm glad you asked! Think of it this way: ${secondSentence} Want to go deeper on that part?`,
+              ],
+          kitoHistory
+        )
+      );
+    }
+    return makeReply(
+      sw
+        ? `${lead}Swali zuri sana! Niko kwenye hali ya nje ya mtandao sasa hivi, kwa hiyo siwezi kujibu hilo kwa kina bado. Ingia kwenye LearnQuest Cloud ili nitumie akili yangu kamili ya Claude, au niulize kuhusu ${island.lessonTitle}, hesabu, au mada nyingine!`
+        : `${lead}That's a great question! I'm running in offline mode right now, so I don't want to guess or give you a weird answer. Sign in to LearnQuest Cloud to wake up my full Claude brain, or ask me about ${island.lessonTitle} or a math problem!`
     );
   }
 
@@ -570,6 +593,25 @@ export async function generateKitoReply(params: {
   const { userText, history, context, wasInterrupted, interruptedAtText, signal } = params;
   const endpoint = import.meta.env.VITE_AI_TUTOR_ENDPOINT as string | undefined;
 
+  // Priority 1: Amplify Gen 2 Amazon Bedrock (Claude) query when signed in and deployed
+  if (navigator.onLine && !isStopOrPauseCommand(userText)) {
+    const { reply: bedrockReply } = await askKitoBedrock({
+      userText,
+      history,
+      context,
+      wasInterrupted,
+      signal,
+    });
+    if (bedrockReply) {
+      return {
+        text: bedrockReply,
+        chunks: splitIntoSpeechChunks(bedrockReply),
+        source: 'ai-live',
+      };
+    }
+  }
+
+  // Priority 2: Optional custom HTTP LLM endpoint (e.g. API Gateway / Function URL)
   if (endpoint && navigator.onLine && !isStopOrPauseCommand(userText)) {
     try {
       const controller = new AbortController();
@@ -631,10 +673,41 @@ export async function generateKitoReply(params: {
         }
       }
     } catch {
-      // Fall back cleanly to offline conversational Kito.
+      // Fall back cleanly to live knowledge + offline conversational Kito.
     }
   }
 
+  // Priority 2: Built-in zero-config real-world brain (math, date/time, and live Wikipedia lookup)
+  if (!isStopOrPauseCommand(userText)) {
+    const mathAnswer = trySolveMathQuestion(userText, context.language);
+    if (mathAnswer) {
+      return {
+        text: mathAnswer.text,
+        chunks: splitIntoSpeechChunks(mathAnswer.text),
+        source: 'ai-live',
+      };
+    }
+
+    const timeAnswer = tryAnswerDateOrTime(userText, context.language);
+    if (timeAnswer) {
+      return {
+        text: timeAnswer.text,
+        chunks: splitIntoSpeechChunks(timeAnswer.text),
+        source: 'ai-live',
+      };
+    }
+
+    const wikiAnswer = await tryFetchWikipediaKnowledge(userText, context.language, signal);
+    if (wikiAnswer) {
+      return {
+        text: wikiAnswer.text,
+        chunks: splitIntoSpeechChunks(wikiAnswer.text),
+        source: 'ai-live',
+      };
+    }
+  }
+
+  // Priority 3: Stateful offline curriculum-aware conversational engine
   return buildOfflineConversationalReply({
     userText,
     history,

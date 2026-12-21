@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Hand,
   Headphones,
+  Keyboard,
+  MessageSquare,
   Mic,
   MicOff,
   Pause,
   Play,
   RotateCcw,
   Send,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
   X,
@@ -21,65 +24,27 @@ interface Props {
   onClose: () => void;
 }
 
-const STATE_COPY: Record<
-  'en' | 'sw',
-  Record<VoiceTurnState, { label: string; hint: string }>
-> = {
+const STATE_LABEL: Record<'en' | 'sw', Record<VoiceTurnState, string>> = {
   en: {
-    idle: {
-      label: 'Ready to chat',
-      hint: 'Tap the mic or type anything to start talking with Kito.',
-    },
-    listening: {
-      label: 'Listening…',
-      hint: 'Take your time — pause briefly when you finish a thought.',
-    },
-    thinking: {
-      label: 'Thinking…',
-      hint: 'Speak anytime if you want to add something.',
-    },
-    speaking: {
-      label: 'Kito is speaking',
-      hint: 'Tap the orb (or Interrupt) to jump in anytime. Won’t cut itself off.',
-    },
-    paused: {
-      label: 'Paused',
-      hint: 'Take all the time you need. Resume whenever you are ready.',
-    },
+    idle: 'Ready',
+    listening: 'Listening',
+    thinking: 'Thinking',
+    speaking: 'Speaking',
+    paused: 'Paused',
   },
   sw: {
-    idle: {
-      label: 'Tayari kuongea',
-      hint: 'Bonyeza maikrofoni au andika chochote kuanza mazungumzo.',
-    },
-    listening: {
-      label: 'Nasikiliza…',
-      hint: 'Chukua muda wako — tulia kidogo ukimaliza wazo lako.',
-    },
-    thinking: {
-      label: 'Nafikiria…',
-      hint: 'Ongea muda wowote ukitaka kuongeza jambo.',
-    },
-    speaking: {
-      label: 'Kito anaongea',
-      hint: 'Gusa Kito (au bonyeza Simama) kumkatiza muda wowote.',
-    },
-    paused: {
-      label: 'Imesitishwa',
-      hint: 'Chukua muda wako. Endelea ukiwa tayari.',
-    },
+    idle: 'Tayari',
+    listening: 'Nasikiliza',
+    thinking: 'Nafikiria',
+    speaking: 'Anaongea',
+    paused: 'Imesitishwa',
   },
 };
 
-const QUICK_PROMPTS = {
-  en: ['Give me a hint', 'Explain it simply', 'Can I get an example?', 'Quiz me'],
-  sw: ['Nipe dokezo', 'Eleza kwa urahisi', 'Nipe mfano', 'Niulize swali'],
-};
-
-const SENSITIVITY_OPTIONS: { id: PauseSensitivity; label: string; title: string }[] = [
-  { id: 'snappy', label: 'Snappy', title: 'Shorter pause after you stop speaking' },
-  { id: 'natural', label: 'Natural', title: 'Balanced conversational pause' },
-  { id: 'relaxed', label: 'Relaxed', title: 'Extra time to pause and think' },
+const SENSITIVITY_OPTIONS: { id: PauseSensitivity; label: string }[] = [
+  { id: 'snappy', label: 'Fast' },
+  { id: 'natural', label: 'Natural' },
+  { id: 'relaxed', label: 'Slow' },
 ];
 
 export default function KitoTutorModal({ isOpen, context, onClose }: Props) {
@@ -106,21 +71,42 @@ export default function KitoTutorModal({ isOpen, context, onClose }: Props) {
   } = useKitoConversation({ isOpen, context });
 
   const [draft, setDraft] = useState('');
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [showTyping, setShowTyping] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, interimTranscript]);
+    if (showTranscript) {
+      transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [messages, interimTranscript, showTranscript]);
+
+  useEffect(() => {
+    if (showTyping) {
+      inputRef.current?.focus();
+    }
+  }, [showTyping]);
+
+  // If browser lacks mic support, reveal the typing bar automatically
+  useEffect(() => {
+    if (isOpen && !voiceSupported) {
+      setShowTyping(true);
+    }
+  }, [isOpen, voiceSupported]);
 
   if (!isOpen) return null;
 
   const lang = context.language;
-  const statusInfo = STATE_COPY[lang][turnState];
+  const label = STATE_LABEL[lang][turnState];
+  const lastKitoMsg = [...messages].reverse().find(m => m.role === 'kito');
+
   const orbScale =
     turnState === 'listening'
-      ? 1 + Math.min(0.22, micLevel * 0.28)
+      ? 1 + Math.min(0.24, micLevel * 0.34)
       : turnState === 'speaking'
-        ? 1.06
+        ? 1.07
         : 1;
 
   function handleSubmit(e: FormEvent) {
@@ -132,6 +118,7 @@ export default function KitoTutorModal({ isOpen, context, onClose }: Props) {
   }
 
   function handleClose() {
+    setShowSettings(false);
     endSession();
     onClose();
   }
@@ -143,50 +130,109 @@ export default function KitoTutorModal({ isOpen, context, onClose }: Props) {
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <section className="kito-voice-modal" role="dialog" aria-modal="true" aria-label="Talk with Kito">
-        <header className="kito-voice-header">
-          <div className="kito-voice-title">
-            <span className="kito-voice-avatar" aria-hidden="true">🦉</span>
-            <div>
-              <strong>Kito Voice Tutor</strong>
-              <small>
-                {context.island.name} · {context.subjectName}
-              </small>
-            </div>
+      <section
+        className={`kito-voice-modal ${showTranscript ? 'has-transcript' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Kito"
+        onClick={() => showSettings && setShowSettings(false)}
+      >
+        {/* Minimal top bar */}
+        <header className="kito-min-header">
+          <div className="kito-min-brand">
+            <span className="kito-min-dot" data-state={turnState} aria-hidden="true" />
+            <strong>Kito</strong>
           </div>
 
-          <div className="kito-voice-head-actions">
+          <div className="kito-min-actions">
+            <button
+              type="button"
+              className={`kito-icon-btn ${showTranscript ? 'is-active' : ''}`}
+              onClick={() => setShowTranscript(v => !v)}
+              aria-label="Chat history"
+              title="Chat history"
+            >
+              <MessageSquare size={16} />
+            </button>
+
+            <div className="kito-settings-wrap" onClick={e => e.stopPropagation()}>
+              <button
+                type="button"
+                className={`kito-icon-btn ${showSettings ? 'is-active' : ''}`}
+                onClick={() => setShowSettings(v => !v)}
+                aria-label="Voice settings"
+                title="Voice settings"
+              >
+                <SlidersHorizontal size={16} />
+              </button>
+
+              {showSettings && (
+                <div className="kito-settings-popover" role="menu">
+                  <div className="kito-pop-row">
+                    <span>Pace</span>
+                    <div className="kito-pop-pills">
+                      {SENSITIVITY_OPTIONS.map(opt => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={pauseSensitivity === opt.id ? 'active' : ''}
+                          onClick={() => setPauseSensitivity(opt.id)}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className={`kito-pop-toggle ${handsFreeInterrupt ? 'active' : ''}`}
+                    onClick={() => setHandsFreeInterrupt(!handsFreeInterrupt)}
+                    aria-pressed={handsFreeInterrupt}
+                  >
+                    <Headphones size={14} />
+                    <span>{handsFreeInterrupt ? 'Headphones barge-in' : 'Speaker safe'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="kito-pop-toggle"
+                    onClick={() => {
+                      resetConversation();
+                      setShowSettings(false);
+                    }}
+                  >
+                    <RotateCcw size={14} />
+                    <span>Restart</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               className="kito-icon-btn"
               onClick={toggleMuteTts}
-              title={isMutedTts ? 'Unmute Kito voice' : 'Mute Kito voice'}
-              aria-label={isMutedTts ? 'Unmute Kito voice' : 'Mute Kito voice'}
+              aria-label={isMutedTts ? 'Unmute' : 'Mute'}
+              title={isMutedTts ? 'Unmute' : 'Mute'}
             >
-              {isMutedTts ? <VolumeX size={17} /> : <Volume2 size={17} />}
+              {isMutedTts ? <VolumeX size={16} /> : <Volume2 size={16} />}
             </button>
-            <button
-              type="button"
-              className="kito-icon-btn"
-              onClick={resetConversation}
-              title="Restart conversation"
-              aria-label="Restart conversation"
-            >
-              <RotateCcw size={16} />
-            </button>
+
             <button
               type="button"
               className="kito-icon-btn"
               onClick={handleClose}
-              title="Close Kito"
-              aria-label="Close Kito"
+              aria-label="Close"
+              title="Close"
             >
-              <X size={18} />
+              <X size={17} />
             </button>
           </div>
         </header>
 
-        <div className="kito-voice-stage">
+        {/* Hero orb stage */}
+        <div className="kito-hero-stage">
           <button
             type="button"
             className={`kito-orb state-${turnState}`}
@@ -200,138 +246,120 @@ export default function KitoTutorModal({ isOpen, context, onClose }: Props) {
                 toggleMic();
               }
             }}
-            aria-label={
-              turnState === 'speaking'
-                ? 'Interrupt Kito and speak'
-                : turnState === 'paused'
-                  ? 'Resume conversation'
-                  : 'Toggle microphone'
-            }
+            aria-label={label}
           >
+            <span className="kito-orb-wave wave-1" aria-hidden="true" />
+            <span className="kito-orb-wave wave-2" aria-hidden="true" />
             <span className="kito-orb-ring" aria-hidden="true" />
             <span className="kito-orb-core" aria-hidden="true">
-              {turnState === 'paused' ? '⏸️' : '🦉'}
+              {turnState === 'paused' ? (
+                <Pause size={30} strokeWidth={2.4} />
+              ) : (
+                <span className="kito-orb-owl">🦉</span>
+              )}
             </span>
           </button>
 
-          <div className="kito-state-copy">
-            <strong className={`kito-state-badge state-${turnState}`}>{statusInfo.label}</strong>
-            <p>{statusInfo.hint}</p>
-          </div>
+          <span className={`kito-min-status state-${turnState}`}>{label}</span>
 
-          <div className="kito-pace-switch" role="group" aria-label="Conversation pause length">
-            <span>Pause:</span>
-            {SENSITIVITY_OPTIONS.map(opt => (
-              <button
-                key={opt.id}
-                type="button"
-                className={pauseSensitivity === opt.id ? 'active' : ''}
-                title={opt.title}
-                onClick={() => setPauseSensitivity(opt.id)}
+          {/* Minimal live caption (only while speaking/listening/muted) */}
+          {!showTranscript && (
+            <div className="kito-live-caption" aria-live="polite">
+              {interimTranscript ? (
+                <p className="caption-user">{interimTranscript}</p>
+              ) : turnState === 'thinking' ? (
+                <span className="kito-dots"><i /><i /><i /></span>
+              ) : isMutedTts && lastKitoMsg ? (
+                <p className="caption-kito">{lastKitoMsg.text}</p>
+              ) : null}
+            </div>
+          )}
+
+          {notice && <div className="kito-min-notice">{notice}</div>}
+        </div>
+
+        {/* Collapsible transcript */}
+        {showTranscript && (
+          <div className="kito-transcript" aria-live="polite">
+            {messages.map(msg => (
+              <div
+                key={msg.id}
+                className={`kito-msg is-${msg.role} ${msg.interrupted ? 'is-interrupted' : ''}`}
               >
-                {opt.label}
-              </button>
+                <p>{msg.text}</p>
+              </div>
             ))}
-            <button
-              type="button"
-              className={`kito-headphones-btn ${handsFreeInterrupt ? 'active' : ''}`}
-              title={
-                handsFreeInterrupt
-                  ? 'Headphones barge-in ON: speaking loudly interrupts Kito'
-                  : 'Turn on if using headphones to interrupt Kito just by speaking'
-              }
-              onClick={() => setHandsFreeInterrupt(!handsFreeInterrupt)}
-              aria-pressed={handsFreeInterrupt}
-            >
-              <Headphones size={12} />
-              <span>{handsFreeInterrupt ? 'Barge-in' : 'Speaker safe'}</span>
-            </button>
+            {interimTranscript && (
+              <div className="kito-msg is-user is-interim">
+                <p>{interimTranscript}</p>
+              </div>
+            )}
+            <div ref={transcriptEndRef} />
           </div>
-        </div>
+        )}
 
-        {notice && <div className="kito-voice-notice">{notice}</div>}
-
-        <div className="kito-transcript" aria-live="polite">
-          {messages.map(msg => (
-            <div key={msg.id} className={`kito-msg is-${msg.role} ${msg.interrupted ? 'is-interrupted' : ''}`}>
-              <span className="kito-msg-author">{msg.role === 'kito' ? 'Kito' : 'You'}</span>
-              <p>{msg.text}</p>
-              {msg.interrupted && (
-                <small className="kito-interrupted-tag">
-                  {lang === 'sw' ? 'Ilkatizwa' : 'Interrupted'}
-                </small>
-              )}
-            </div>
-          ))}
-
-          {interimTranscript && (
-            <div className="kito-msg is-user is-interim">
-              <span className="kito-msg-author">{lang === 'sw' ? 'Unasema…' : 'Listening…'}</span>
-              <p>{interimTranscript}</p>
-            </div>
-          )}
-
-          {turnState === 'thinking' && (
-            <div className="kito-msg is-kito is-thinking" aria-label="Kito is thinking">
-              <span className="kito-dots"><i /><i /><i /></span>
-            </div>
-          )}
-          <div ref={transcriptEndRef} />
-        </div>
-
-        <div className="kito-quick-chips">
-          {QUICK_PROMPTS[lang].map(prompt => (
-            <button key={prompt} type="button" onClick={() => sendText(prompt)}>
-              {prompt}
+        {/* Optional sleek typing bar */}
+        {showTyping && (
+          <form className="kito-text-composer" onSubmit={handleSubmit}>
+            <input
+              ref={inputRef}
+              type="text"
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+              placeholder={lang === 'sw' ? 'Andika hapa…' : 'Message Kito…'}
+              aria-label="Message Kito"
+            />
+            <button type="submit" disabled={!draft.trim()} aria-label="Send">
+              <Send size={16} />
             </button>
-          ))}
-        </div>
+          </form>
+        )}
 
-        <div className="kito-voice-controls">
+        {/* Clean icon-only bottom dock */}
+        <footer className="kito-min-dock">
           <button
             type="button"
-            className={`kito-ctrl-pill ${micEnabled && voiceSupported ? 'is-live' : ''}`}
+            className={`kito-dock-btn ${micEnabled && voiceSupported ? 'is-mic-on' : 'is-mic-off'}`}
             onClick={toggleMic}
             disabled={!voiceSupported}
-            title={!voiceSupported ? 'Voice input not supported in this browser' : undefined}
+            aria-label={micEnabled ? 'Mute mic' : 'Unmute mic'}
+            title={micEnabled ? 'Mute mic' : 'Unmute mic'}
           >
-            {micEnabled && voiceSupported ? <Mic size={17} /> : <MicOff size={17} />}
-            <span>{micEnabled && voiceSupported ? 'Mic on' : 'Mic off'}</span>
+            {micEnabled && voiceSupported ? <Mic size={21} /> : <MicOff size={21} />}
           </button>
 
-          {(turnState === 'speaking' || turnState === 'thinking') && (
-            <button type="button" className="kito-ctrl-pill is-interrupt" onClick={interrupt}>
-              <Hand size={17} />
-              <span>{lang === 'sw' ? 'Simama' : 'Interrupt'}</span>
+          {turnState === 'speaking' || turnState === 'thinking' ? (
+            <button
+              type="button"
+              className="kito-dock-btn is-stop"
+              onClick={interrupt}
+              aria-label="Stop"
+              title="Stop"
+            >
+              <Hand size={21} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`kito-dock-btn ${turnState === 'paused' ? 'is-resume' : ''}`}
+              onClick={togglePause}
+              aria-label={turnState === 'paused' ? 'Resume' : 'Pause'}
+              title={turnState === 'paused' ? 'Resume' : 'Pause'}
+            >
+              {turnState === 'paused' ? <Play size={20} /> : <Pause size={20} />}
             </button>
           )}
 
           <button
             type="button"
-            className={`kito-ctrl-pill ${turnState === 'paused' ? 'is-resume' : ''}`}
-            onClick={togglePause}
+            className={`kito-dock-btn ${showTyping ? 'is-active' : ''}`}
+            onClick={() => setShowTyping(v => !v)}
+            aria-label="Type"
+            title="Type"
           >
-            {turnState === 'paused' ? <Play size={17} /> : <Pause size={17} />}
-            <span>{turnState === 'paused' ? (lang === 'sw' ? 'Endelea' : 'Resume') : (lang === 'sw' ? 'Sitisha' : 'Pause')}</span>
+            <Keyboard size={20} />
           </button>
-        </div>
-
-        <form className="kito-text-composer" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            placeholder={
-              lang === 'sw'
-                ? 'Au andika ujumbe kwa Kito…'
-                : 'Or type to talk with Kito…'
-            }
-            aria-label="Message Kito"
-          />
-          <button type="submit" disabled={!draft.trim()} aria-label="Send message">
-            <Send size={17} />
-          </button>
-        </form>
+        </footer>
       </section>
     </div>
   );
