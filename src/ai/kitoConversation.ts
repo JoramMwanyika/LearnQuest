@@ -188,7 +188,7 @@ function makeReply(text: string, shouldStayPaused = false): KitoReply {
  * Creates Kito's warm, natural opening line when a voice conversation starts.
  */
 export function createKitoGreeting(ctx: KitoTutorContext): KitoReply {
-  const name = ctx.playerName ?? 'Alex';
+  const name = ctx.playerName || 'Explorer';
   const text =
     ctx.language === 'sw'
       ? ctx.activeQuestion
@@ -212,7 +212,7 @@ function buildOfflineConversationalReply(params: {
   const clean = userText.trim();
   const lower = clean.toLowerCase();
   const sw = context.language === 'sw';
-  const name = context.playerName ?? 'Alex';
+  const name = context.playerName || 'Explorer';
   const q = context.activeQuestion;
   const island = context.island;
 

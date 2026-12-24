@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backpack, BarChart3, Check,
-  ChevronDown, ChevronRight, Cloud, Crown, Gem, Globe, Hand, HelpCircle, Languages, Lock, Map,
-  Maximize, Minimize, Mic, Music2, Plus, RotateCcw, Settings, Smartphone, Sparkles, Sprout, Star, Swords, Trophy, User, Volume2, VolumeX, Wifi, X
+  ChevronDown, ChevronRight, Cloud, Gem, Globe, Hand, HelpCircle, Languages, Lock, Map,
+  Maximize, Minimize, Mic, Music2, Plus, RotateCcw, Settings, Smartphone, Sparkles, Sprout, Star, Trophy, User, Volume2, VolumeX, Wifi, X
 } from 'lucide-react';
 import { Authenticator } from '@aws-amplify/ui-react';
+import { getCurrentUser } from 'aws-amplify/auth';
+import { Hub } from 'aws-amplify/utils';
 import { labels } from './content';
 import { expandedIslandSets, expandedSubjects as subjects, localLessons } from './curriculum';
 import { getOfflineHint, getQuestionTutorHint } from './ai/tutor';
@@ -13,14 +15,16 @@ import {
   getLocalStats,
   loadAllMastery,
   loadInventory,
+  loadUserProfile,
   resetLocalProgress,
   saveBattleResult,
   saveInventory,
   saveProgress,
+  saveUserProfile,
   seedLocalLessons,
 } from './offline/db';
 import { syncPendingProgress } from './cloud/sync';
-import type { CurriculumQuestion, Island, Language, LearningMode, PlayerInventoryState, PostBattleSummary, StudentMasteryRecord, SubjectId } from './types';
+import type { CurriculumQuestion, Island, Language, LearningMode, LocalUserProfile, PlayerInventoryState, PostBattleSummary, StudentMasteryRecord, SubjectId } from './types';
 import { computeLevelFromXp } from './game/combat/PlayerCombat';
 import { SHIELD_REGISTRY, WEAPON_REGISTRY } from './game/combat/WeaponSystem';
 import type { RewardGrantOutput } from './game/combat/RewardSystem';
@@ -29,6 +33,7 @@ import type { QuestionSource } from './ai/questionGenerator';
 import ArmoryModal from './components/ArmoryModal';
 import KitoTutorModal from './components/KitoTutorModal';
 import MasterySummaryModal from './components/MasterySummaryModal';
+import RegistrationModal from './components/RegistrationModal';
 import type { KitoTutorContext } from './ai/kitoConversation';
 import PhaserCanvas, { type ActionSignal, type ControlInputState, type FlyToSignal } from './game/PhaserCanvas';
 import type { InteractPrompt } from './game/scenes';
@@ -115,11 +120,14 @@ export default function App() {
   const [masteryRecords, setMasteryRecords] = useState<StudentMasteryRecord[]>([]);
   const [showMasteryModal, setShowMasteryModal] = useState(false);
   const [showKitoTutor, setShowKitoTutor] = useState(false);
+  const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [showRegistration, setShowRegistration] = useState(false);
+  const [isCloudSignedIn, setIsCloudSignedIn] = useState(false);
   const [latestSummary, setLatestSummary] = useState<PostBattleSummary | null>(null);
   const pendingSummaryRef = useRef<PostBattleSummary | null>(null);
   const [inBattle, setInBattle] = useState(false);
   const [unlockedFightIds, setUnlockedFightIds] = useState<string[]>([]);
-  const [pendingCombatIntent, setPendingCombatIntent] = useState<'battle-enemy' | 'battle-boss' | null>(null);
   const [studyMode, setStudyMode] = useState<LearningMode>('practice');
   const [themePlaying, setThemePlaying] = useState(false);
   const themeAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -232,15 +240,55 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       await seedLocalLessons(localLessons);
-      const [loadedStats, loadedInv, loadedMastery] = await Promise.all([
+      const [loadedStats, loadedInv, loadedMastery, loadedProfile] = await Promise.all([
         getLocalStats(),
         loadInventory(),
         loadAllMastery(),
+        loadUserProfile(),
       ]);
       setStats(loadedStats);
       setInventory(loadedInv);
       setMasteryRecords(loadedMastery);
+
+      let signedIn = false;
+      try {
+        await getCurrentUser();
+        signedIn = true;
+      } catch {
+        signedIn = false;
+      }
+      setIsCloudSignedIn(signedIn);
+
+      if (loadedProfile) {
+        setUserProfile(loadedProfile);
+        setGrade(loadedProfile.grade);
+        setLanguage(loadedProfile.preferredLanguage);
+      } else if (signedIn && navigator.onLine) {
+        const res = await syncPendingProgress();
+        await refreshStats();
+        if (res.profile) {
+          setUserProfile(res.profile);
+          setGrade(res.profile.grade);
+          setLanguage(res.profile.preferredLanguage);
+        } else {
+          setShowRegistration(true);
+        }
+      } else {
+        setShowRegistration(true);
+      }
+      setProfileLoaded(true);
     })();
+  }, []);
+
+  useEffect(() => {
+    const cancel = Hub.listen('auth', ({ payload }) => {
+      if (payload.event === 'signedIn') {
+        setIsCloudSignedIn(true);
+      } else if (payload.event === 'signedOut') {
+        setIsCloudSignedIn(false);
+      }
+    });
+    return () => cancel();
   }, []);
 
   useEffect(() => {
@@ -371,12 +419,6 @@ export default function App() {
     if (message) setToast(message);
   }, []);
 
-  const handleChallengeRequired = useCallback((island: Island, targetAction: 'battle-enemy' | 'battle-boss') => {
-    setPendingCombatIntent(targetAction);
-    setToast(`Complete ${island.name}'s curriculum challenges first to unlock the fight!`);
-    speak(`Complete the ${island.name} challenges to break the seal and unlock the fight!`);
-    openIsland(island);
-  }, [openIsland]);
   const handlePositionUpdate = useCallback((nx: number, ny: number) => {
     setBoatPos(prev => (Math.abs(prev.x - nx) > 0.008 || Math.abs(prev.y - ny) > 0.008 ? { x: nx, y: ny } : prev));
   }, []);
@@ -489,6 +531,43 @@ export default function App() {
   const missionQuestionList = aiQuestions ?? baseQuestionList;
   const activeCurriculumQuestion = missionQuestionList[missionStep] ?? null;
 
+  const playerName = userProfile?.displayName || 'Explorer';
+  const playerAvatar = userProfile?.avatar || '🧑🏽‍🎓';
+
+  async function handleSaveRegistration(details: {
+    displayName: string;
+    email?: string;
+    cloudLinked?: boolean;
+    grade: number;
+    preferredLanguage: Language;
+    avatar: string;
+    schoolOrTown?: string;
+  }) {
+    const saved = await saveUserProfile(details);
+    setUserProfile(saved);
+    setGrade(saved.grade);
+    setLanguage(saved.preferredLanguage);
+    setShowRegistration(false);
+    setToast(
+      saved.preferredLanguage === 'sw'
+        ? `Karibu, ${saved.displayName}! Safari yako iko tayari.`
+        : `Welcome aboard, ${saved.displayName}! Your adventure is ready.`
+    );
+  }
+
+  async function handleCloudSynced() {
+    setIsCloudSignedIn(true);
+    const res = await syncPendingProgress();
+    await refreshStats();
+    if (res.profile) {
+      setUserProfile(res.profile);
+      setGrade(res.profile.grade);
+      setLanguage(res.profile.preferredLanguage);
+    }
+    setShowRegistration(false);
+    setToast(res.message);
+  }
+
   const kitoTutorContext = useMemo<KitoTutorContext>(
     () => ({
       subjectId: subject,
@@ -500,7 +579,7 @@ export default function App() {
       activeQuestion: showLesson ? activeCurriculumQuestion : null,
       lessonObjective: selectedLesson?.objective,
       vocabulary: selectedLesson?.vocabulary,
-      playerName: 'Alex',
+      playerName,
     }),
     [
       subject,
@@ -513,6 +592,7 @@ export default function App() {
       playMode,
       activeCurriculumQuestion,
       selectedLesson,
+      playerName,
     ]
   );
 
@@ -552,13 +632,14 @@ export default function App() {
       speak(missionStep === 0 ? 'Great start! Now explain the idea.' : 'Excellent! Next challenge stage.');
       return;
     }
+    const xpReward = 60 + (grade - 7) * 10;
     const eventId = crypto.randomUUID();
     await saveProgress({
       eventId,
       subjectId: subject,
       islandId: selected.id,
       lessonId: selected.id,
-      xpEarned: 60 + (grade - 7) * 10,
+      xpEarned: xpReward,
       score: 100,
       completedAt: new Date().toISOString()
     });
@@ -567,15 +648,8 @@ export default function App() {
     await refreshStats();
     setShowLesson(false);
     setMissionStep(0);
-    const launchIntent = pendingCombatIntent;
-    setPendingCombatIntent(null);
-
-    if (launchIntent) {
-      setToast(`Seal broken! Entering Anger-of-Stick combat on ${selected.name}!`);
-      window.setTimeout(() => triggerAction(launchIntent), 220);
-    } else {
-      setToast(`Challenges cleared! Combat & Boss Fight unlocked on ${selected.name}!`);
-    }
+    setToast(`Great job, ${playerName}! Challenges cleared on ${selected.name} (+${xpReward} XP)!`);
+    speak(`Awesome work ${playerName}! You completed ${selected.name} and earned ${xpReward} XP!`);
   }
 
   async function syncNow() {
@@ -617,7 +691,6 @@ export default function App() {
     },
     masteryRecords,
     onIslandSelected: openIsland,
-    onChallengeRequired: handleChallengeRequired,
     onModeChange: handleModeChange,
     onSailIslandChange: handleSailIslandChange,
     onNearInteractable: handleNearInteractable,
@@ -626,7 +699,7 @@ export default function App() {
     onBattleStateChange: handleBattleStateChange,
     onBattleCompleted: handleBattleCompleted,
     onSpeak: speak,
-  }), [subject, islands, stats.xp, grade, language, subjectCompletedIds, allUnlockedFightIds, boatIsland, inventory, bonusGems, masteryRecords, openIsland, handleChallengeRequired, handleModeChange, handleSailIslandChange, handleNearInteractable, handleCollectibleChange, handlePositionUpdate, handleBattleStateChange, handleBattleCompleted]);
+  }), [subject, islands, stats.xp, grade, language, subjectCompletedIds, allUnlockedFightIds, boatIsland, inventory, bonusGems, masteryRecords, openIsland, handleModeChange, handleSailIslandChange, handleNearInteractable, handleCollectibleChange, handlePositionUpdate, handleBattleStateChange, handleBattleCompleted]);
 
   const playerLevel = computeLevelFromXp(stats.xp);
   const totalGems = inventory.gems;
@@ -873,9 +946,9 @@ export default function App() {
                 <button type="button" className="settings-gear-btn theme-music-game-toggle" onClick={() => void toggleThemeSong()} aria-pressed={themePlaying} aria-label={themePlaying ? 'Pause theme music' : 'Play theme music'} title={themePlaying ? 'Pause theme music' : 'Play theme music'}>
                   {themePlaying ? <VolumeX size={20} /> : <Music2 size={20} />}
                 </button>
-                <button type="button" className="profile-hud-pill" onClick={() => setShowCloudAuth(true)} title="Student profile & Cloud sync">
-                  <span className="hud-avatar-ring" aria-hidden="true">🧑🏽‍🎓</span>
-                  <span className="hud-name">Alex</span>
+                <button type="button" className="profile-hud-pill" onClick={() => setShowRegistration(true)} title="Edit Explorer Profile">
+                  <span className="hud-avatar-ring" aria-hidden="true">{playerAvatar}</span>
+                  <span className="hud-name">{playerName}</span>
                   <span className="hud-stat">
                     <Star size={17} fill="#ffd543" stroke="#b56706" strokeWidth={2} />
                     <b>{stats.xp} XP</b>
@@ -898,6 +971,10 @@ export default function App() {
                   </button>
                   {settingsMenuOpen && (
                     <div className="lang-dropdown" role="menu">
+                      <button type="button" onClick={() => { setShowRegistration(true); setSettingsMenuOpen(false); }}>
+                        <span>{language === 'sw' ? 'Wasifu Wangu' : 'Edit Profile'}</span>
+                        <User size={14} />
+                      </button>
                       <button type="button" onClick={() => { setLanguage(language === 'en' ? 'sw' : 'en'); setSettingsMenuOpen(false); }}>
                         <span>{language === 'en' ? 'Kiswahili' : 'English'}</span>
                         <Languages size={14} />
@@ -1021,11 +1098,11 @@ export default function App() {
             <header className="game-hud-top">
               <div className="hud-left-col">
                 <div className="hud-left-bar">
-                  <button type="button" className="overview-profile-card" onClick={() => setShowCloudAuth(true)}>
-                    <span className="hud-avatar-ring" aria-hidden="true">🧑🏽‍🎓</span>
+                  <button type="button" className="overview-profile-card" onClick={() => setShowRegistration(true)} title="Edit Explorer Profile">
+                    <span className="hud-avatar-ring" aria-hidden="true">{playerAvatar}</span>
                     <div className="overview-profile-meta">
                       <div className="overview-profile-row">
-                        <strong>Alex</strong>
+                        <strong>{playerName}</strong>
                         <span>{t.levelWord} {grade}</span>
                       </div>
                       <div className="overview-xp-bar">
@@ -1110,6 +1187,10 @@ export default function App() {
                     </button>
                     {settingsMenuOpen && (
                       <div className="lang-dropdown" role="menu">
+                        <button type="button" onClick={() => { setShowRegistration(true); setSettingsMenuOpen(false); }}>
+                          <span>{language === 'sw' ? 'Wasifu Wangu' : 'Edit Profile'}</span>
+                          <User size={14} />
+                        </button>
                         <button type="button" onClick={() => { setLanguage(language === 'en' ? 'sw' : 'en'); setSettingsMenuOpen(false); }}>
                           <span>{language === 'en' ? 'Kiswahili' : 'English'}</span>
                           <Languages size={14} />
@@ -1194,16 +1275,16 @@ export default function App() {
               <div className="game-kito-bubble">
                 <p>
                   {playMode === 'sailing'
-                    ? <>Hi Alex! Sail to a glowing dock with arrow keys or tap an island on the map to <strong>alight & explore</strong>!</>
-                    : <>Walk into roaming enemies or enter the <strong>Boss Gate</strong> on <strong>{activePlayIsland.name}</strong> to battle with knowledge!</>}
+                    ? <>Hi {playerName}! Sail to a glowing dock with arrow keys or tap an island on the map to <strong>alight & explore</strong>!</>
+                    : <>Explore <strong>{activePlayIsland.name}</strong>, collect stars, and talk to the guide for <strong>challenges</strong>!</>}
                 </p>
                 <button
                   type="button"
                   className="kito-speak-btn"
                   onClick={() => speak(
                     playMode === 'sailing'
-                      ? `Hi Alex! Sail to an island dock or tap the mini map to fly and alight on ${activePlayIsland.name}.`
-                      : `Great Explorer! Battle enemies or challenge the Dungeon Master on ${activePlayIsland.name} to master this topic!`
+                      ? `Hi ${playerName}! Sail to an island dock or tap the mini map to fly and alight on ${activePlayIsland.name}.`
+                      : `Great job ${playerName}! Explore ${activePlayIsland.name} and complete the challenges to master this topic!`
                   )}
                   aria-label="Listen to Kito"
                 >
@@ -1332,22 +1413,6 @@ export default function App() {
                   <small>{nearPrompt ? nearPrompt.label : playMode === 'sailing' ? 'Alight' : 'Interact'}</small>
                 </button>
 
-                {playMode === 'island' && (() => {
-                  const fightOpen = allUnlockedFightIds.includes(activePlayIsland.id);
-                  return (
-                    <>
-                      <button type="button" className="ctrl-action-btn" onClick={() => triggerAction('battle-enemy')}>
-                        <span className="ctrl-action-circle battle">{fightOpen ? <Swords size={22} /> : <Lock size={20} />}</span>
-                        <small>{fightOpen ? 'Brawl!' : 'Unlock Fight'}</small>
-                      </button>
-                      <button type="button" className="ctrl-action-btn" onClick={() => triggerAction('battle-boss')}>
-                        <span className="ctrl-action-circle boss">{fightOpen ? <Crown size={22} /> : <Lock size={20} />}</span>
-                        <small>{fightOpen ? 'Boss' : 'Boss 🔒'}</small>
-                      </button>
-                    </>
-                  );
-                })()}
-
                 <button type="button" className="ctrl-action-btn" onClick={() => setShowMasteryModal(true)}>
                   <span className="ctrl-action-circle mastery"><BarChart3 size={22} /></span>
                   <small>Mastery</small>
@@ -1380,18 +1445,14 @@ export default function App() {
       )}
 
       {showLesson && selected && (
-        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) { setShowLesson(false); setPendingCombatIntent(null); } }}>
+        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) { setShowLesson(false); } }}>
           <section className="lesson-modal">
-            <button className="modal-close" onClick={() => { setShowLesson(false); setPendingCombatIntent(null); }}><X/></button>
+            <button className="modal-close" onClick={() => { setShowLesson(false); }}><X/></button>
             <div className="lesson-kito">🦉</div>
             <PhaserCanvas mode="mission" className="mission-game" mission={{ title: selected.lessonTitle, emoji: selected.emoji, subject: currentSubject.name }} assistToken={kitoAssistToken} />
-            <div className="eyebrow">{pendingCombatIntent ? 'CHALLENGE SEAL · PASS TO UNLOCK FIGHT' : `${studyMode.toUpperCase()} MODE · ${currentSubject.name}`}</div>
+            <div className="eyebrow">{`${studyMode.toUpperCase()} MODE · ${currentSubject.name}`}</div>
             <h2>{selected.lessonTitle}</h2>
-            <p className="lesson-intro">
-              {pendingCombatIntent
-                ? `Complete all ${missionQuestionList.length} challenges below to break the seal and enter Anger-of-Stick Combat on ${selected.name}!`
-                : selected.lessonIntro}
-            </p>
+            <p className="lesson-intro">{selected.lessonIntro}</p>
             <div className="mode-switch-pills">
               {(['study', 'practice', 'revision'] as LearningMode[]).map(m => (
                 <button
@@ -1491,6 +1552,7 @@ export default function App() {
       {showInventory && (
         <ArmoryModal
           inventory={{ ...inventory, gems: totalGems, stars: totalStarsEarned }}
+          playerName={playerName}
           playerLevel={playerLevel}
           playerXp={stats.xp}
           onClose={() => setShowInventory(false)}
@@ -1509,6 +1571,21 @@ export default function App() {
           playerXp={stats.xp}
           onClose={() => setShowMasteryModal(false)}
           onLaunchStudyMode={launchStudyMode}
+        />
+      )}
+
+      {profileLoaded && (
+        <RegistrationModal
+          key={`${userProfile?.updatedAt ?? 'new-device'}-${isCloudSignedIn}`}
+          isOpen={showRegistration}
+          existingProfile={userProfile}
+          isCloudSignedIn={isCloudSignedIn}
+          initialLanguage={language}
+          initialGrade={grade}
+          allowClose={Boolean(userProfile)}
+          onSave={handleSaveRegistration}
+          onCloudSynced={handleCloudSynced}
+          onClose={() => setShowRegistration(false)}
         />
       )}
 

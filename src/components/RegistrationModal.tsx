@@ -1,0 +1,551 @@
+import { useState, type FormEvent } from 'react';
+import { confirmSignUp, resendSignUpCode, signIn, signOut, signUp } from 'aws-amplify/auth';
+import {
+  Check,
+  Cloud,
+  Compass,
+  Globe,
+  GraduationCap,
+  KeyRound,
+  Lock,
+  LogIn,
+  Mail,
+  MapPin,
+  RefreshCw,
+  Sparkles,
+  User,
+  X,
+} from 'lucide-react';
+import type { Language, LocalUserProfile } from '../types';
+
+interface Props {
+  isOpen: boolean;
+  existingProfile: LocalUserProfile | null;
+  isCloudSignedIn: boolean;
+  initialLanguage: Language;
+  initialGrade: number;
+  allowClose?: boolean;
+  onSave: (details: {
+    displayName: string;
+    email?: string;
+    cloudLinked?: boolean;
+    grade: number;
+    preferredLanguage: Language;
+    avatar: string;
+    schoolOrTown?: string;
+  }) => Promise<void> | void;
+  onCloudSynced: () => Promise<void> | void;
+  onClose?: () => void;
+}
+
+type ModalMode = 'signup' | 'signin' | 'verify';
+
+const AVATAR_OPTIONS = ['🧑🏽‍🎓', '👩🏽‍🚀', '🧑🏾‍🔬', '🦸🏽', '🦊', '🦁', '🦉', '🧭'];
+
+export default function RegistrationModal({
+  isOpen,
+  existingProfile,
+  isCloudSignedIn,
+  initialLanguage,
+  initialGrade,
+  allowClose = false,
+  onSave,
+  onCloudSynced,
+  onClose,
+}: Props) {
+  const [mode, setMode] = useState<ModalMode>('signup');
+  const [displayName, setDisplayName] = useState(existingProfile?.displayName ?? '');
+  const [email, setEmail] = useState(existingProfile?.email ?? '');
+  const [password, setPassword] = useState('');
+  const [verifyCode, setVerifyCode] = useState('');
+  const [grade, setGrade] = useState(existingProfile?.grade ?? initialGrade);
+  const [preferredLanguage, setPreferredLanguage] = useState<Language>(
+    existingProfile?.preferredLanguage ?? initialLanguage
+  );
+  const [avatar, setAvatar] = useState(existingProfile?.avatar ?? AVATAR_OPTIONS[0]);
+  const [schoolOrTown, setSchoolOrTown] = useState(existingProfile?.schoolOrTown ?? '');
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (!isOpen) return null;
+
+  const isSw = preferredLanguage === 'sw';
+  const isEditing = Boolean(existingProfile);
+
+  async function handleSignupOrSave(e: FormEvent) {
+    e.preventDefault();
+    const trimmedName = displayName.trim();
+    const trimmedEmail = email.trim();
+
+    if (trimmedName.length < 2) {
+      setError(
+        isSw
+          ? 'Tafadhali weka jina lako (angalau herufi 2).'
+          : 'Please enter your name (at least 2 characters).'
+      );
+      return;
+    }
+
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError(
+        isSw ? 'Tafadhali weka barua pepe sahihi.' : 'Please enter a valid email address.'
+      );
+      return;
+    }
+
+    if (password && !trimmedEmail) {
+      setError(
+        isSw
+          ? 'Weka barua pepe ili kuunda akaunti ya wingu.'
+          : 'Please enter your email to create a cloud account.'
+      );
+      return;
+    }
+
+    if (password && password.length < 8) {
+      setError(
+        isSw
+          ? 'Nenosiri lazima liwe na angalau herufi 8.'
+          : 'Password must be at least 8 characters.'
+      );
+      return;
+    }
+
+    setError('');
+    setInfo('');
+    setBusy(true);
+
+    try {
+      // Save local profile first so offline play & name personalization work immediately
+      await onSave({
+        displayName: trimmedName,
+        email: trimmedEmail || undefined,
+        cloudLinked: isCloudSignedIn,
+        grade,
+        preferredLanguage,
+        avatar,
+        schoolOrTown: schoolOrTown.trim() || undefined,
+      });
+
+      // If user also provided a password & email while online, register in AWS Cognito
+      if (password && trimmedEmail && navigator.onLine && !isCloudSignedIn) {
+        const res = await signUp({
+          username: trimmedEmail,
+          password,
+          options: {
+            userAttributes: {
+              email: trimmedEmail,
+              name: trimmedName,
+            },
+          },
+        });
+
+        if (!res.isSignUpComplete && res.nextStep.signUpStep === 'CONFIRM_SIGN_UP') {
+          setInfo(
+            isSw
+              ? `Tumetuma namba ya uthibitisho kwenda ${trimmedEmail}.`
+              : `We sent a 6-digit verification code to ${trimmedEmail}.`
+          );
+          setMode('verify');
+          return;
+        }
+
+        await signIn({ username: trimmedEmail, password });
+        await onCloudSynced();
+      } else if (isCloudSignedIn && navigator.onLine) {
+        await onCloudSynced();
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not complete registration.';
+      if (/UsernameExistsException|already exists/i.test(msg)) {
+        setError(
+          isSw
+            ? 'Barua pepe hii tayari ina akaunti. Jaribu kuingia (Sign In).'
+            : 'An account with this email already exists. Switch to Sign In to log in and sync.'
+        );
+      } else {
+        setError(msg);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleVerifyCode(e: FormEvent) {
+    e.preventDefault();
+    const code = verifyCode.trim();
+    const trimmedEmail = email.trim();
+    if (!code) {
+      setError(isSw ? 'Weka namba ya uthibitisho.' : 'Enter the verification code from your email.');
+      return;
+    }
+
+    setError('');
+    setBusy(true);
+    try {
+      await confirmSignUp({ username: trimmedEmail, confirmationCode: code });
+      await signIn({ username: trimmedEmail, password });
+      await onSave({
+        displayName: displayName.trim() || trimmedEmail.split('@')[0],
+        email: trimmedEmail,
+        cloudLinked: true,
+        grade,
+        preferredLanguage,
+        avatar,
+        schoolOrTown: schoolOrTown.trim() || undefined,
+      });
+      await onCloudSynced();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verification failed. Check the code and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSignIn(e: FormEvent) {
+    e.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setError(
+        isSw ? 'Weka barua pepe na nenosiri lako.' : 'Enter both your email and password.'
+      );
+      return;
+    }
+    if (!navigator.onLine) {
+      setError(
+        isSw
+          ? 'Huna intaneti sasa. Unganisha intaneti ili kuingia na kurejesha data.'
+          : 'You are offline. Connect to the internet to sign in and restore your data.'
+      );
+      return;
+    }
+
+    setError('');
+    setInfo('');
+    setBusy(true);
+    try {
+      const res = await signIn({ username: trimmedEmail, password });
+      if (!res.isSignedIn && res.nextStep.signInStep === 'CONFIRM_SIGN_UP') {
+        await resendSignUpCode({ username: trimmedEmail });
+        setInfo(
+          isSw
+            ? `Akaunti yako haijathibitishwa. Tumetuma namba mpya kwenda ${trimmedEmail}.`
+            : `Please verify your email first — we sent a new code to ${trimmedEmail}.`
+        );
+        setMode('verify');
+        return;
+      }
+
+      await onSave({
+        displayName: displayName.trim() || existingProfile?.displayName || trimmedEmail.split('@')[0],
+        email: trimmedEmail,
+        cloudLinked: true,
+        grade,
+        preferredLanguage,
+        avatar,
+        schoolOrTown: schoolOrTown.trim() || undefined,
+      });
+      await onCloudSynced();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign in failed. Check your email and password.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop register-backdrop"
+      onMouseDown={e => {
+        if (allowClose && e.target === e.currentTarget) onClose?.();
+      }}
+    >
+      <section
+        className="cloud-modal register-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="register-modal-title"
+      >
+        {allowClose && onClose && (
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+            <X />
+          </button>
+        )}
+
+        <div className="eyebrow">
+          <Compass size={15} />{' '}
+          {isEditing
+            ? isSw ? 'WASIFU NA USAWAZISHAJI' : 'EXPLORER PROFILE & SYNC'
+            : isSw ? 'KARIBU LEARNQUEST · KIFAA KIPYA' : 'WELCOME TO LEARNQUEST · NEW DEVICE'}
+        </div>
+
+        <h2 id="register-modal-title">
+          {mode === 'verify'
+            ? isSw ? 'Thibitisha barua pepe yako' : 'Verify your email'
+            : mode === 'signin'
+              ? isSw ? 'Ingia na urejeshe safari yako' : 'Sign in & sync your progress'
+              : isEditing
+                ? isSw ? 'Sasisha maelezo yako' : 'Your Explorer Profile'
+                : isSw ? 'Jisajili kuanza safari yako' : 'Create your Explorer profile'}
+        </h2>
+
+        {mode !== 'verify' && (
+          <div className="register-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              className={mode === 'signup' ? 'active' : ''}
+              onClick={() => { setMode('signup'); setError(''); setInfo(''); }}
+            >
+              <Sparkles size={14} /> {isEditing ? (isSw ? 'Wasifu' : 'Profile') : (isSw ? 'Jisajili (Mpya)' : 'Sign Up')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signin'}
+              className={mode === 'signin' ? 'active' : ''}
+              onClick={() => { setMode('signin'); setError(''); setInfo(''); }}
+            >
+              <LogIn size={14} /> {isSw ? 'Ingia & Sawazisha' : 'Sign In & Sync'}
+            </button>
+          </div>
+        )}
+
+        {info && <div className="feedback">{info}</div>}
+
+        {mode === 'verify' ? (
+          <form className="register-form" onSubmit={e => void handleVerifyCode(e)}>
+            <div className="register-field">
+              <label htmlFor="verify-code-input">
+                <KeyRound size={15} /> {isSw ? 'Namba ya uthibitisho' : 'Verification code'}
+              </label>
+              <input
+                id="verify-code-input"
+                type="text"
+                inputMode="numeric"
+                autoFocus
+                value={verifyCode}
+                onChange={e => setVerifyCode(e.target.value)}
+                placeholder="123456"
+              />
+            </div>
+
+            {error && <div className="feedback wrong">{error}</div>}
+
+            <button type="submit" className="primary-button register-submit-btn" disabled={busy}>
+              <Check size={18} />
+              <span>{busy ? 'Verifying…' : 'Verify & Sync Account'}</span>
+            </button>
+
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => void resendSignUpCode({ username: email.trim() }).then(() => setInfo('New code sent!'))}
+            >
+              Resend code
+            </button>
+          </form>
+        ) : mode === 'signin' ? (
+          <form className="register-form" onSubmit={e => void handleSignIn(e)}>
+            <p className="register-sub">
+              {isSw
+                ? 'Ingia kwa barua pepe yako ili kurejesha XP, visiwa na wasifu wako kwenye kifaa hiki.'
+                : 'Sign in with your LearnQuest email to restore your profile, XP, and islands on this device.'}
+            </p>
+
+            <div className="register-field">
+              <label htmlFor="signin-email-input">
+                <Mail size={15} /> {isSw ? 'Barua pepe' : 'Email'}
+              </label>
+              <input
+                id="signin-email-input"
+                type="email"
+                autoFocus
+                value={email}
+                onChange={e => { setEmail(e.target.value); setError(''); }}
+                placeholder="student@example.com"
+                required
+              />
+            </div>
+
+            <div className="register-field">
+              <label htmlFor="signin-password-input">
+                <Lock size={15} /> {isSw ? 'Nenosiri' : 'Password'}
+              </label>
+              <input
+                id="signin-password-input"
+                type="password"
+                value={password}
+                onChange={e => { setPassword(e.target.value); setError(''); }}
+                placeholder="••••••••"
+                required
+              />
+            </div>
+
+            {error && <div className="feedback wrong">{error}</div>}
+
+            <button type="submit" className="primary-button register-submit-btn" disabled={busy}>
+              <LogIn size={18} />
+              <span>{busy ? 'Signing in & syncing…' : isSw ? 'Ingia & Rejesha Data' : 'Sign In & Restore Data'}</span>
+            </button>
+          </form>
+        ) : (
+          <form className="register-form" onSubmit={e => void handleSignupOrSave(e)}>
+            {isCloudSignedIn && (
+              <div className="register-cloud-banner">
+                <span><Cloud size={15} /> Cloud sync connected{email ? ` (${email})` : ''}</span>
+                <div className="register-cloud-actions">
+                  <button type="button" onClick={() => void onCloudSynced()} disabled={busy}>
+                    <RefreshCw size={13} /> Sync now
+                  </button>
+                  <button type="button" onClick={() => void signOut()}>
+                    Sign out
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="register-two-col">
+              <div className="register-field">
+                <label htmlFor="explorer-name-input">
+                  <User size={15} /> {isSw ? 'Jina lako' : 'Your Name'}
+                </label>
+                <input
+                  id="explorer-name-input"
+                  type="text"
+                  maxLength={32}
+                  autoFocus
+                  value={displayName}
+                  onChange={e => { setDisplayName(e.target.value); if (error) setError(''); }}
+                  placeholder={isSw ? 'Mfano: Amina, Juma…' : 'e.g. Amina, Baraka…'}
+                  required
+                />
+              </div>
+
+              <div className="register-field">
+                <label htmlFor="explorer-email-input">
+                  <Mail size={15} /> {isSw ? 'Barua pepe' : 'Email'}
+                </label>
+                <input
+                  id="explorer-email-input"
+                  type="email"
+                  value={email}
+                  onChange={e => { setEmail(e.target.value); if (error) setError(''); }}
+                  placeholder="student@example.com"
+                />
+              </div>
+            </div>
+
+            {!isCloudSignedIn && (
+              <div className="register-field">
+                <label htmlFor="explorer-password-input">
+                  <Lock size={15} />{' '}
+                  {isSw
+                    ? 'Nenosiri la Wingu (si lazima — kwa kusawazisha vifaa)'
+                    : 'Cloud Password (optional — add to sync across devices)'}
+                </label>
+                <input
+                  id="explorer-password-input"
+                  type="password"
+                  value={password}
+                  onChange={e => { setPassword(e.target.value); if (error) setError(''); }}
+                  placeholder={isSw ? 'Angalau herufi 8' : 'Min 8 characters (leave blank for local only)'}
+                />
+              </div>
+            )}
+
+            <div className="register-field">
+              <label>{isSw ? 'Picha yako' : 'Choose your avatar'}</label>
+              <div className="register-avatar-row" role="radiogroup" aria-label="Avatar">
+                {AVATAR_OPTIONS.map(emoji => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className={`register-avatar-btn ${avatar === emoji ? 'active' : ''}`}
+                    onClick={() => setAvatar(emoji)}
+                    aria-pressed={avatar === emoji}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="register-two-col">
+              <div className="register-field">
+                <label>
+                  <GraduationCap size={15} /> {isSw ? 'Darasa' : 'Grade'}
+                </label>
+                <div className="register-pill-row">
+                  {[7, 8, 9].map(g => (
+                    <button
+                      key={g}
+                      type="button"
+                      className={`register-pill ${grade === g ? 'active' : ''}`}
+                      onClick={() => setGrade(g)}
+                    >
+                      {isSw ? `Darasa ${g}` : `Grade ${g}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="register-field">
+                <label>
+                  <Globe size={15} /> {isSw ? 'Lugha' : 'Language'}
+                </label>
+                <div className="register-pill-row">
+                  <button
+                    type="button"
+                    className={`register-pill ${preferredLanguage === 'en' ? 'active' : ''}`}
+                    onClick={() => setPreferredLanguage('en')}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    className={`register-pill ${preferredLanguage === 'sw' ? 'active' : ''}`}
+                    onClick={() => setPreferredLanguage('sw')}
+                  >
+                    Kiswahili
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="register-field">
+              <label htmlFor="explorer-school-input">
+                <MapPin size={15} /> {isSw ? 'Shule au Mji (si lazima)' : 'School or Town (optional)'}
+              </label>
+              <input
+                id="explorer-school-input"
+                type="text"
+                maxLength={48}
+                value={schoolOrTown}
+                onChange={e => setSchoolOrTown(e.target.value)}
+                placeholder={isSw ? 'Mfano: Shule ya Upili ya Tumaini' : 'e.g. Kilimani Junior School'}
+              />
+            </div>
+
+            {error && <div className="feedback wrong">{error}</div>}
+
+            <button type="submit" className="primary-button register-submit-btn" disabled={busy}>
+              {isEditing ? <Check size={18} /> : <Sparkles size={18} />}
+              <span>
+                {busy
+                  ? isSw ? 'Inahifadhi…' : 'Saving…'
+                  : password
+                    ? isSw ? 'Sajili & Unganisha Wingu' : 'Sign Up & Sync Cloud'
+                    : isEditing
+                      ? isSw ? 'Hifadhi Mabadiliko' : 'Save Profile'
+                      : isSw ? 'Anza Safari Yangu' : 'Save & Start Exploring'}
+              </span>
+            </button>
+          </form>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -1,4 +1,18 @@
 export type Language = 'en' | 'sw';
+
+export interface LocalUserProfile {
+  id: 'current';
+  displayName: string;
+  email?: string;
+  cloudLinked?: boolean;
+  grade: number;
+  preferredLanguage: Language;
+  avatar: string;
+  schoolOrTown?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type SubjectId =
   | 'science'
   | 'maths'

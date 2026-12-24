@@ -1660,31 +1660,12 @@ export class IslandExploreScene extends Phaser.Scene {
       if (action === 'interact') this.tryInteract();
       if (action === 'board') this.returnToArchipelago();
       if (action === 'kito') this.kitoHintFly();
-      if (action === 'battle-enemy') {
-        const nextEnemy = this.combatEnemies[0];
-        if (!this.isFightUnlocked()) {
-          this.promptChallengeToUnlock('battle-enemy');
-          return;
-        }
-        if (nextEnemy) this.enterCombat(nextEnemy);
-        else this.enterBossBattle();
-      }
-      if (action === 'battle-boss') {
-        if (!this.isFightUnlocked()) {
-          this.promptChallengeToUnlock('battle-boss');
-          return;
-        }
-        this.enterBossBattle();
-      }
     };
     const onFlyTo = (payload: { islandId: string; autoAlight?: boolean }) => {
       this.returnToArchipelago(payload.islandId, payload.autoAlight);
     };
     const onWorldUpdate = (data: WorldMapData) => {
       this.world = data;
-      if (this.isFightUnlocked() && this.bossGate) {
-        this.bossGate.badge.setText('👑 BOSS GATE');
-      }
     };
 
     this.game.events.on('ctrl:input', onInput, this);
@@ -2016,69 +1997,6 @@ export class IslandExploreScene extends Phaser.Scene {
     const { x: cx, y: cy } = d.chestPos;
     this.chest = this.add.image(cx, cy - 28, 'chest-closed').setDepth(7).setScale(1.05);
     this.chest.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.openChest());
-
-    // RPG Enemy Guardians patrolling the island
-    const roster = getEnemyRosterForIsland(this.world.subject, this.island.id, this.islandIndex);
-    const placements = d.platforms
-      .filter(p => p.kind === 'cliff' || p.kind === 'deck' || p.kind === 'stone' || p.kind === 'ledge')
-      .filter(p => p.w >= 190 && p.x > 300);
-
-    roster.slice(0, 2).forEach((enemyDef, idx) => {
-      if (this.defeatedEnemyIds.includes(enemyDef.id)) return;
-      const plat = placements[idx % Math.max(1, placements.length)];
-      const ex = plat ? plat.x + plat.w * 0.55 : 520 + idx * 420;
-      const ey = (plat ? plat.y : 450) - 34;
-      const entity = new EnemyEntity(this, ex, ey, enemyDef, false);
-      entity.sprite.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.enterCombat(entity));
-      this.combatEnemies.push(entity);
-    });
-
-    // Dungeon Master Boss Gate near Landmark
-    const bx = d.landmarkPos.x + 85;
-    const by = d.landmarkPos.y - 42;
-    const ring = this.add.circle(bx, by, 38, 0x9333ea, 0.3).setStrokeStyle(4, 0xfde047, 0.95).setDepth(7);
-    this.tweens.add({ targets: ring, scale: 1.16, alpha: 0.55, duration: 900, yoyo: true, repeat: -1 });
-    const bossLabel = this.isFightUnlocked() ? '👑 BOSS GATE' : '🔒 BOSS (PASS CHALLENGES)';
-    const badge = this.add.text(bx, by - 58, bossLabel, {
-      fontFamily: 'Fredoka, sans-serif',
-      fontSize: '12px',
-      fontStyle: 'bold',
-      color: '#fde047',
-      backgroundColor: '#4c1d95',
-      padding: { x: 8, y: 3 },
-    }).setOrigin(0.5).setDepth(8);
-    ring.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.enterBossBattle());
-    this.bossGate = { x: bx, y: by, ring, badge };
-
-    if (!this.isFightUnlocked()) {
-      this.combatEnemies.forEach(en => {
-        const lockTag = this.add.text(0, -64, '🔒 Pass Challenges', {
-          fontFamily: 'Fredoka, sans-serif',
-          fontSize: '11px',
-          fontStyle: 'bold',
-          color: '#fef08a',
-          backgroundColor: '#7c2d12',
-          padding: { x: 6, y: 2 },
-        }).setOrigin(0.5);
-        en.container.add(lockTag);
-      });
-    }
-  }
-
-  private isFightUnlocked(): boolean {
-    return (
-      this.world.unlockedFightIds.includes(this.island.id) ||
-      this.world.completedIds.includes(this.island.id)
-    );
-  }
-
-  private promptChallengeToUnlock(intent: 'battle-enemy' | 'battle-boss') {
-    if (this.isLeaving) return;
-    if (this.world.onChallengeRequired) {
-      this.world.onChallengeRequired(this.island, intent);
-    } else {
-      this.world.onIslandSelected(this.island);
-    }
   }
 
   private drawSubjectLandmark(g: Phaser.GameObjects.Graphics, lx: number, ly: number) {
@@ -2225,74 +2143,8 @@ export class IslandExploreScene extends Phaser.Scene {
     this.world.onCollectibleChange?.(collected, this.collectibles.length, 15, 'Treasure chest opened! +15 Bonus Gems!');
   }
 
-  private enterCombat(enemyEntity: EnemyEntity) {
-    if (this.isLeaving) return;
-    if (!this.isFightUnlocked()) {
-      this.promptChallengeToUnlock('battle-enemy');
-      return;
-    }
-    this.isLeaving = true;
-    this.cameras.main.flash(220, 255, 240, 170);
-    this.time.delayedCall(200, () => {
-      this.scene.start('CombatScene', {
-        world: this.world,
-        defeatedEnemyIds: this.defeatedEnemyIds,
-        launch: {
-          subjectId: this.world.subject,
-          island: this.island,
-          islandIndex: this.islandIndex,
-          grade: this.world.grade,
-          language: this.world.language,
-          xp: this.world.xp,
-          enemy: enemyEntity.def,
-          stageIndex: this.combatEnemies.indexOf(enemyEntity) + 1,
-          isBoss: false,
-        },
-      });
-    });
-  }
-
-  private enterBossBattle() {
-    if (this.isLeaving) return;
-    if (!this.isFightUnlocked()) {
-      this.promptChallengeToUnlock('battle-boss');
-      return;
-    }
-    this.isLeaving = true;
-    const boss = createBossForIsland(this.world.subject, this.island.id, this.island.name, this.islandIndex);
-    this.cameras.main.shake(180, 0.007);
-    this.time.delayedCall(220, () => {
-      this.scene.start('BossScene', {
-        world: this.world,
-        defeatedEnemyIds: this.defeatedEnemyIds,
-        launch: {
-          subjectId: this.world.subject,
-          island: this.island,
-          islandIndex: this.islandIndex,
-          grade: this.world.grade,
-          language: this.world.language,
-          xp: this.world.xp,
-          boss,
-          stageIndex: 3,
-          isBoss: true,
-        },
-      });
-    });
-  }
-
   private tryInteract() {
     if (this.isLeaving) return;
-    const nearEnemy = this.combatEnemies.find(
-      e => Phaser.Math.Distance.Between(this.alex.x, this.alex.y, e.container.x, e.container.y) < 115
-    );
-    if (nearEnemy) {
-      this.enterCombat(nearEnemy);
-      return;
-    }
-    if (this.bossGate && Phaser.Math.Distance.Between(this.alex.x, this.alex.y, this.bossGate.x, this.bossGate.y) < 115) {
-      this.enterBossBattle();
-      return;
-    }
     if (Math.abs(this.alex.x - this.design.npcPos.x) < 125 && Math.abs(this.alex.y - this.design.npcPos.y) < 140) {
       this.world.onIslandSelected(this.island);
       return;
@@ -2481,45 +2333,13 @@ export class IslandExploreScene extends Phaser.Scene {
       this.world.onCollectibleChange?.(count, this.collectibles.length, 5, `Star component collected! (${count}/${this.collectibles.length})`);
     }
 
-    // Update patrolling RPG enemies & handle contact
-    for (const enemyEntity of this.combatEnemies) {
-      const status = enemyEntity.updatePatrolAI(this.alex.x, this.alex.y, dt);
-      if (status.engaged) {
-        if (this.isFightUnlocked()) {
-          this.enterCombat(enemyEntity);
-          return;
-        }
-        // Locked by Challenge Seal: knockback + prompt message instead of immediate loop
-        if (this.knockbackTimer <= 0) {
-          this.knockbackTimer = 0.55;
-          this.vy = -300;
-          this.vx = this.alex.x < enemyEntity.container.x ? -240 : 240;
-          this.promptChallengeToUnlock('battle-enemy');
-        }
-      }
-    }
-
     this.kito.x = Phaser.Math.Linear(this.kito.x, this.alex.x + (this.alex.flipX ? 70 : -70), 0.06);
     this.kito.y = Phaser.Math.Linear(this.kito.y, this.alex.y - 115 + Math.sin(time / 420) * 9, 0.06);
     this.kito.setFlipX(this.alex.flipX);
 
     let nextPrompt: InteractPrompt | null = null;
-    const nearEnemy = this.combatEnemies.find(
-      e => Phaser.Math.Distance.Between(this.alex.x, this.alex.y, e.container.x, e.container.y) < 115
-    );
-    const unlocked = this.isFightUnlocked();
-    if (nearEnemy) {
-      nextPrompt = {
-        kind: 'enemy',
-        label: unlocked ? `Fight ${nearEnemy.def.name}!` : 'Pass Challenges to Fight!',
-      };
-    } else if (this.bossGate && Phaser.Math.Distance.Between(this.alex.x, this.alex.y, this.bossGate.x, this.bossGate.y) < 115) {
-      nextPrompt = {
-        kind: 'boss',
-        label: unlocked ? 'Fight Dungeon Master!' : 'Pass Challenges for Boss!',
-      };
-    } else if (Math.abs(this.alex.x - this.design.npcPos.x) < 125 && Math.abs(this.alex.y - this.design.npcPos.y) < 140) {
-      nextPrompt = { kind: 'npc', label: unlocked ? 'Practice & Review (!)' : 'Unlock Fight Challenges (!)', island: this.island };
+    if (Math.abs(this.alex.x - this.design.npcPos.x) < 125 && Math.abs(this.alex.y - this.design.npcPos.y) < 140) {
+      nextPrompt = { kind: 'npc', label: 'Start Challenges (!)', island: this.island };
     } else if (!this.chestOpened && Math.abs(this.alex.x - this.design.chestPos.x) < 110 && Math.abs(this.alex.y - this.design.chestPos.y) < 120) {
       nextPrompt = { kind: 'chest', label: 'Open Chest' };
     } else if (Math.abs(this.alex.x - this.dockX) < 120) {

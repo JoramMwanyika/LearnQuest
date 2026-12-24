@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { LocalLesson } from '../curriculum';
 import type {
+  LocalUserProfile,
   PlayerInventoryState,
   PostBattleSummary,
   StudentMasteryRecord,
@@ -65,6 +66,7 @@ class LearnQuestDB extends Dexie {
   mastery!: Table<StudentMasteryRecord, string>;
   battleSessions!: Table<StoredBattleSession, string>;
   battleEvents!: Table<StoredBattleEvent, string>;
+  userProfile!: Table<LocalUserProfile, string>;
 
   constructor() {
     super('LearnQuestLocal');
@@ -94,10 +96,52 @@ class LearnQuestDB extends Dexie {
       battleSessions: 'sessionId, synced',
       battleEvents: 'eventId, sessionId, synced',
     });
+    this.version(5).stores({
+      progress: 'eventId, subjectId, islandId, synced, completedAt',
+      settings: 'key',
+      lessons: 'id, subjectId, title',
+      inventory: 'id',
+      mastery: 'objectiveId, subjectId, islandId, status',
+      battleSessions: 'sessionId, synced',
+      battleEvents: 'eventId, sessionId, synced',
+      userProfile: 'id',
+    });
   }
 }
 
 export const db = new LearnQuestDB();
+
+export async function loadUserProfile(): Promise<LocalUserProfile | null> {
+  const profile = await db.userProfile.get('current');
+  return profile ?? null;
+}
+
+export async function saveUserProfile(
+  input: Omit<LocalUserProfile, 'id' | 'createdAt' | 'updatedAt'> & {
+    createdAt?: string;
+  }
+): Promise<LocalUserProfile> {
+  const existing = await db.userProfile.get('current');
+  const now = new Date().toISOString();
+  const profile: LocalUserProfile = {
+    id: 'current',
+    displayName: input.displayName.trim(),
+    email: input.email?.trim() || existing?.email || undefined,
+    cloudLinked: input.cloudLinked ?? existing?.cloudLinked ?? false,
+    grade: input.grade,
+    preferredLanguage: input.preferredLanguage,
+    avatar: input.avatar || '🧑🏽‍🎓',
+    schoolOrTown: input.schoolOrTown?.trim() || undefined,
+    createdAt: existing?.createdAt ?? input.createdAt ?? now,
+    updatedAt: now,
+  };
+  await db.userProfile.put(profile);
+  return profile;
+}
+
+export async function clearUserProfile(): Promise<void> {
+  await db.userProfile.delete('current');
+}
 
 export async function saveProgress(event: Omit<LocalProgress, 'synced'>) {
   await db.progress.put({ ...event, synced: false });

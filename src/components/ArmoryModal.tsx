@@ -9,6 +9,7 @@ import type { PlayerInventoryState } from '../types';
 
 interface Props {
   inventory: PlayerInventoryState;
+  playerName?: string;
   playerLevel: number;
   playerXp: number;
   onClose: () => void;
@@ -19,6 +20,7 @@ interface Props {
 
 export default function ArmoryModal({
   inventory,
+  playerName,
   playerLevel,
   playerXp,
   onClose,
@@ -34,7 +36,7 @@ export default function ArmoryModal({
       <section className="cloud-modal rpg-modal">
         <button className="modal-close" onClick={onClose} aria-label="Close Armory"><X /></button>
         <div className="eyebrow"><Swords size={15} /> EXPLORER ARMORY & PACK</div>
-        <h2>Alex's Adventure Gear</h2>
+        <h2>{playerName ? `${playerName}'s` : "Explorer's"} Adventure Gear</h2>
         <p>Equip weapons, upgrade your Wisdom Shield with Gems, and inspect Relics won from Dungeon Masters.</p>
 
         <div className="inventory-grid">

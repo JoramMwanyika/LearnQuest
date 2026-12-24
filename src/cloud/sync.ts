@@ -1,7 +1,8 @@
 import { generateClient } from 'aws-amplify/data';
-import { getCurrentUser } from 'aws-amplify/auth';
+import { fetchUserAttributes, getCurrentUser } from 'aws-amplify/auth';
 import type { Schema } from '../../amplify/data/resource';
-import { db } from '../offline/db';
+import { db, getLocalStats, loadUserProfile, saveUserProfile } from '../offline/db';
+import type { Language, LocalUserProfile } from '../types';
 
 let dataClient: ReturnType<typeof generateClient<Schema>> | null = null;
 
@@ -12,13 +13,108 @@ function getClient() {
   return dataClient;
 }
 
+export async function syncUserProfileWithCloud(): Promise<LocalUserProfile | null> {
+  const local = await loadUserProfile();
+  if (!navigator.onLine) return local;
+
+  try {
+    await getCurrentUser();
+  } catch {
+    return local;
+  }
+
+  const client = getClient();
+  let authEmail: string | undefined;
+  try {
+    const attrs = await fetchUserAttributes();
+    authEmail = attrs.email;
+  } catch {
+    // Attributes optional
+  }
+
+  try {
+    const stats = await getLocalStats();
+    const listRes = await client.models.StudentProfile.list();
+    const remote = listRes.data?.[0];
+
+    if (local) {
+      const merged = await saveUserProfile({
+        ...local,
+        email: local.email ?? authEmail,
+        cloudLinked: true,
+      });
+
+      if (remote) {
+        await client.models.StudentProfile.update({
+          id: remote.id,
+          displayName: merged.displayName,
+          grade: merged.grade,
+          preferredLanguage: merged.preferredLanguage,
+          totalXp: Math.max(remote.totalXp ?? 0, stats.xp),
+        });
+      } else {
+        await client.models.StudentProfile.create({
+          displayName: merged.displayName,
+          grade: merged.grade,
+          preferredLanguage: merged.preferredLanguage,
+          totalXp: stats.xp,
+        });
+      }
+      return merged;
+    }
+
+    if (remote) {
+      const restored = await saveUserProfile({
+        displayName: remote.displayName,
+        email: authEmail,
+        cloudLinked: true,
+        grade: remote.grade,
+        preferredLanguage: (remote.preferredLanguage === 'sw' ? 'sw' : 'en') as Language,
+        avatar: '🧑🏽‍🎓',
+      });
+      return restored;
+    }
+
+    if (authEmail) {
+      const fallbackName = authEmail.split('@')[0] || 'Explorer';
+      const created = await saveUserProfile({
+        displayName: fallbackName,
+        email: authEmail,
+        cloudLinked: true,
+        grade: 7,
+        preferredLanguage: 'en',
+        avatar: '🧑🏽‍🎓',
+      });
+      await client.models.StudentProfile.create({
+        displayName: created.displayName,
+        grade: created.grade,
+        preferredLanguage: created.preferredLanguage,
+        totalXp: stats.xp,
+      });
+      return created;
+    }
+  } catch {
+    // Keep local profile intact if cloud profile sync fails
+  }
+
+  return local;
+}
+
 export async function syncPendingProgress(): Promise<{
   synced: number;
+  restored: number;
   serverValidated: number;
+  profile: LocalUserProfile | null;
   message: string;
 }> {
   if (!navigator.onLine) {
-    return { synced: 0, serverValidated: 0, message: 'Device is offline. Local progress is safe.' };
+    return {
+      synced: 0,
+      restored: 0,
+      serverValidated: 0,
+      profile: await loadUserProfile(),
+      message: 'Device is offline. Local progress is safe.',
+    };
   }
 
   try {
@@ -26,16 +122,22 @@ export async function syncPendingProgress(): Promise<{
   } catch {
     return {
       synced: 0,
+      restored: 0,
       serverValidated: 0,
-      message: 'Sign in with LearnQuest Cloud to synchronise rewards and mastery to AWS.',
+      profile: await loadUserProfile(),
+      message: 'Sign in with LearnQuest Cloud to synchronise rewards and progress to AWS.',
     };
   }
 
   const client = getClient();
   let synced = 0;
+  let restored = 0;
   let serverValidated = 0;
 
-  // 1. Sync ProgressEvents
+  // 0. Sync StudentProfile and restore if signing in on a new device
+  const syncedProfile = await syncUserProfileWithCloud();
+
+  // 1. Push local ProgressEvents
   const pendingProgress = await db.progress.filter(e => !e.synced).toArray();
   for (const event of pendingProgress) {
     try {
@@ -62,6 +164,29 @@ export async function syncPendingProgress(): Promise<{
     } catch {
       // Keep locally for retry
     }
+  }
+
+  // 1b. Pull remote ProgressEvents so signing in on a new device restores progress
+  try {
+    const remoteProgress = await client.models.ProgressEvent.list();
+    for (const item of remoteProgress.data ?? []) {
+      const existing = await db.progress.get(item.eventId);
+      if (!existing) {
+        await db.progress.put({
+          eventId: item.eventId,
+          subjectId: item.subjectId,
+          islandId: item.islandId,
+          lessonId: item.lessonId ?? item.islandId,
+          xpEarned: item.xpEarned,
+          score: item.score ?? 100,
+          completedAt: item.completedAt,
+          synced: true,
+        });
+        restored += 1;
+      }
+    }
+  } catch {
+    // Ignore pull failures and preserve local state
   }
 
   // 2. Sync BattleSessions & trigger authoritative Lambda reward validation
@@ -164,10 +289,12 @@ export async function syncPendingProgress(): Promise<{
 
   return {
     synced,
+    restored,
     serverValidated,
+    profile: syncedProfile,
     message:
-      synced > 0
-        ? `Synced ${synced} item(s) (${serverValidated} validated by AWS Lambda).`
+      synced > 0 || restored > 0
+        ? `Synced ${synced} item(s) and restored ${restored} cloud record(s).`
         : 'All local progress is already synchronised.',
   };
 }

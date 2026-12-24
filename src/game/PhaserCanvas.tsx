@@ -1,9 +1,6 @@
 import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import { BootScene, IslandExploreScene, MissionScene, WorldMapScene, type MissionSceneData, type WorldMapData } from './scenes';
-import { BossScene } from './scenes/BossScene';
-import { CombatScene } from './scenes/CombatScene';
-import { VictoryScene } from './scenes/VictoryScene';
 
 export interface ControlInputState {
   left: boolean;
@@ -14,7 +11,7 @@ export interface ControlInputState {
 
 export interface ActionSignal {
   id: number;
-  type: 'jump' | 'interact' | 'dock' | 'board' | 'kito' | 'battle-enemy' | 'battle-boss';
+  type: 'jump' | 'interact' | 'dock' | 'board' | 'kito';
 }
 
 export interface FlyToSignal {
@@ -61,7 +58,7 @@ export default function PhaserCanvas({
       render: { antialias: true, pixelArt: false, roundPixels: true },
       scale: { mode: Phaser.Scale.RESIZE, width: 1100, height: mode === 'map' ? 650 : 190, autoCenter: Phaser.Scale.CENTER_BOTH },
       input: { activePointers: 3 },
-      scene: [BootScene, WorldMapScene, IslandExploreScene, CombatScene, BossScene, VictoryScene, MissionScene],
+      scene: [BootScene, WorldMapScene, IslandExploreScene, MissionScene],
       banner: false,
     });
     gameRef.current = game;
