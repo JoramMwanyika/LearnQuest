@@ -1117,39 +1117,19 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="mission-hud-card">
-                  <div className="mission-hud-ribbon">
+                <div className="mission-hud-compact">
+                  <span className="mission-hud-pill-label">
                     {playMode === 'sailing'
-                      ? 'Archipelago Voyage'
-                      : `Mission ${Math.max(1, islands.findIndex(i => i.id === activePlayIsland.id) + 1)}/${islands.length}`}
-                  </div>
-                  <div className="mission-hud-body">
-                    <img
-                      className="mission-hud-thumb"
-                      src={(subjectArtwork[subject] ?? { image: islandScience, pos: 'center 42%' }).image}
-                      alt={activePlayIsland.name}
-                      style={{ objectPosition: (subjectArtwork[subject] ?? { image: islandScience, pos: 'center 42%' }).pos }}
-                    />
-                    <div className="mission-hud-info">
-                      <strong>{activePlayIsland.name}</strong>
-                      <small>
-                        {playMode === 'sailing'
-                          ? 'Sail to a glowing dock & press Alight to explore!'
-                          : activePlayIsland.lessonTitle}
-                      </small>
-                    </div>
-                    {playMode === 'island' && (
-                      <div className="mission-collect-pill">
-                        <Star size={14} fill="#ffd543" stroke="#9e5308" strokeWidth={2} />
-                        <span>Stars: {collectibles.collected} / {collectibles.total}</span>
-                      </div>
-                    )}
-                    <div className="mission-rewards-mini">
-                      <span>Rewards:</span>
-                      <b><Star size={12} fill="#ffd543" stroke="#9e5308" strokeWidth={2} /> +{60 + (grade - 7) * 10} XP</b>
-                      <b><Gem size={12} fill="#be6bff" stroke="#5b1c99" strokeWidth={2} /> +15</b>
-                    </div>
-                  </div>
+                      ? 'Voyage'
+                      : `${Math.max(1, islands.findIndex(i => i.id === activePlayIsland.id) + 1)}/${islands.length}`}
+                  </span>
+                  <strong>{activePlayIsland.name}</strong>
+                  {playMode === 'island' && (
+                    <span className="mission-hud-stars">
+                      <Star size={13} fill="#ffd543" stroke="#9e5308" strokeWidth={2} />
+                      {collectibles.collected}/{collectibles.total}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1270,28 +1250,6 @@ export default function App() {
                 </div>
               </div>
             </header>
-
-            <div className="game-kito-tip">
-              <div className="game-kito-bubble">
-                <p>
-                  {playMode === 'sailing'
-                    ? <>Hi {playerName}! Sail to a glowing dock with arrow keys or tap an island on the map to <strong>alight & explore</strong>!</>
-                    : <>Explore <strong>{activePlayIsland.name}</strong>, collect stars, and talk to the guide for <strong>challenges</strong>!</>}
-                </p>
-                <button
-                  type="button"
-                  className="kito-speak-btn"
-                  onClick={() => speak(
-                    playMode === 'sailing'
-                      ? `Hi ${playerName}! Sail to an island dock or tap the mini map to fly and alight on ${activePlayIsland.name}.`
-                      : `Great job ${playerName}! Explore ${activePlayIsland.name} and complete the challenges to master this topic!`
-                  )}
-                  aria-label="Listen to Kito"
-                >
-                  <Volume2 size={16} />
-                </button>
-              </div>
-            </div>
 
             <footer className="game-controls-bar">
               <div className="dpad-cluster">
@@ -1445,84 +1403,144 @@ export default function App() {
       )}
 
       {showLesson && selected && (
-        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) { setShowLesson(false); } }}>
-          <section className="lesson-modal">
-            <button className="modal-close" onClick={() => { setShowLesson(false); }}><X/></button>
-            <div className="lesson-kito">🦉</div>
-            <PhaserCanvas mode="mission" className="mission-game" mission={{ title: selected.lessonTitle, emoji: selected.emoji, subject: currentSubject.name }} assistToken={kitoAssistToken} />
-            <div className="eyebrow">{`${studyMode.toUpperCase()} MODE · ${currentSubject.name}`}</div>
-            <h2>{selected.lessonTitle}</h2>
-            <p className="lesson-intro">{selected.lessonIntro}</p>
-            <div className="mode-switch-pills">
-              {(['study', 'practice', 'revision'] as LearningMode[]).map(m => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`mode-pill ${studyMode === m ? 'active' : ''}`}
-                  onClick={() => setStudyMode(m)}
-                >
-                  {m === 'study' ? '📖 Study' : m === 'practice' ? '🎯 Practice' : '🔄 Revision'}
-                </button>
-              ))}
+        <div className="modal-backdrop lesson-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) { setShowLesson(false); } }}>
+          <section className="lesson-modal lesson-modal-clean" role="dialog" aria-modal="true" aria-label={selected.lessonTitle}>
+            <div className="lesson-clean-header">
+              <div className="lesson-clean-title-wrap">
+                <span className="lesson-clean-emoji" aria-hidden="true">{selected.emoji}</span>
+                <div>
+                  <span className="lesson-clean-eyebrow">{currentSubject.name} · {selected.name}</span>
+                  <h2>{selected.lessonTitle}</h2>
+                </div>
+              </div>
+              <button type="button" className="modal-close lesson-clean-close" onClick={() => setShowLesson(false)} aria-label="Close"><X size={18}/></button>
             </div>
-              {selectedLesson && <div className="lesson-learning-notes">
-                <p><strong>Learning goal:</strong> {selectedLesson.objective}</p>
-                <p><strong>Key words:</strong> {selectedLesson.vocabulary.join(' · ')}</p>
-                {studyMode === 'study' && activeCurriculumQuestion && (
-                  <p><strong>Concept summary:</strong> {getQuestionExplanation(activeCurriculumQuestion, language)}</p>
+
+            <div className="lesson-clean-bar">
+              <div className="mode-switch-pills">
+                {(['study', 'practice', 'revision'] as LearningMode[]).map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`mode-pill ${studyMode === m ? 'active' : ''}`}
+                    onClick={() => setStudyMode(m)}
+                  >
+                    {m === 'study' ? 'Study' : m === 'practice' ? 'Practice' : 'Revision'}
+                  </button>
+                ))}
+              </div>
+
+              <div className="lesson-clean-tools">
+                <button
+                  type="button"
+                  className="lesson-chip-btn"
+                  onClick={() => speak(`${selected.lessonTitle}. ${activeCurriculumQuestion?.questionText ?? selected.lessonIntro}`)}
+                  title="Listen"
+                  aria-label="Listen"
+                >
+                  <Volume2 size={15}/>
+                  <span>Listen</span>
+                </button>
+                <button
+                  type="button"
+                  className="lesson-chip-btn is-kito"
+                  onClick={() => {
+                    window.speechSynthesis?.cancel();
+                    setShowKitoTutor(true);
+                  }}
+                >
+                  <Mic size={15}/>
+                  <span>{language === 'sw' ? 'Kito' : 'Ask Kito'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="lesson-chip-btn"
+                  disabled={isGeneratingQuestions}
+                  onClick={() => void refreshWithAIQuestions()}
+                  title="New Questions"
+                >
+                  <Sparkles size={15}/>
+                  <span>{isGeneratingQuestions ? '…' : 'New Set'}</span>
+                </button>
+              </div>
+            </div>
+
+            {studyMode === 'study' && selectedLesson && (
+              <div className="lesson-clean-notes">
+                <p><strong>Goal:</strong> {selectedLesson.objective}</p>
+                {activeCurriculumQuestion && (
+                  <p><strong>Summary:</strong> {getQuestionExplanation(activeCurriculumQuestion, language)}</p>
                 )}
-                <p><strong>Try it:</strong> {selectedLesson.practice}</p>
-              </div>}
-            <div className="lesson-toolbar">
-              <button className="listen-button" onClick={() => speak(`${selected.lessonTitle}. ${selected.lessonIntro}`)}><Volume2 size={17}/> Listen to mission</button>
+              </div>
+            )}
+
+            <div className="question-card lesson-clean-card">
+              <div className="question-progress lesson-clean-progress">
+                <span>Question {missionStep + 1} of {missionQuestionList.length}</span>
+                <div><i style={{ width: `${((missionStep + 1) / Math.max(1, missionQuestionList.length)) * 100}%` }}/></div>
+                <b>{activeCurriculumQuestion?.difficultyLabel}</b>
+              </div>
+
+              <h3>{activeCurriculumQuestion?.questionText}</h3>
+
+              <div className="answer-list lesson-clean-answers">
+                {activeCurriculumQuestion?.options.map((option, i) => {
+                  const isChosen = answer === i;
+                  const isRight = isChosen && i === activeCurriculumQuestion.correctAnswer;
+                  const isWrong = isChosen && i !== activeCurriculumQuestion.correctAnswer;
+                  return (
+                    <button
+                      key={`${activeCurriculumQuestion.questionId}-${i}`}
+                      type="button"
+                      className={`answer-option ${isChosen ? 'chosen' : ''} ${isRight ? 'is-right' : ''} ${isWrong ? 'is-wrong' : ''}`}
+                      onClick={() => setAnswer(i)}
+                    >
+                      <span className="answer-letter">{String.fromCharCode(65 + i)}</span>
+                      <span className="answer-text">{option}</span>
+                      {isChosen && <Check size={17} className="answer-check"/>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {hint && (
+              <div className="hint-card lesson-clean-hint">
+                <Sparkles size={16}/>
+                <p>{hint}</p>
+              </div>
+            )}
+
+            {answer !== null && answer !== activeCurriculumQuestion?.correctAnswer && (
+              <div className="feedback wrong lesson-clean-feedback">Not quite — tap Hint or try another option.</div>
+            )}
+            {answer === activeCurriculumQuestion?.correctAnswer && (
+              <div className="feedback right lesson-clean-feedback">
+                <Check size={16}/> {activeCurriculumQuestion ? getQuestionExplanation(activeCurriculumQuestion, language) : 'Correct!'}
+              </div>
+            )}
+
+            <div className="lesson-actions lesson-clean-actions">
               <button
                 type="button"
-                className="listen-button kito-talk-btn"
+                className="secondary-button kito-call"
                 onClick={() => {
-                  window.speechSynthesis?.cancel();
-                  setShowKitoTutor(true);
+                  const nextHint = activeCurriculumQuestion ? getQuestionTutorHint(activeCurriculumQuestion, language, 1) : getOfflineHint(selected, language);
+                  setHint(nextHint);
+                  setKitoAssistToken(v => v + 1);
+                  speak(nextHint);
                 }}
               >
-                <Mic size={16}/> {language === 'sw' ? 'Ongea na Kito' : 'Talk with Kito'}
+                <HelpCircle size={16}/> Hint
               </button>
               <button
                 type="button"
-                className="ai-questions-button"
-                disabled={isGeneratingQuestions}
-                onClick={() => void refreshWithAIQuestions()}
+                className="primary-button"
+                disabled={answer !== activeCurriculumQuestion?.correctAnswer}
+                onClick={completeMission}
               >
-                <Sparkles size={16}/>
-                {isGeneratingQuestions ? 'Generating...' : 'New AI Questions'}
+                {missionStep < missionQuestionList.length - 1 ? 'Next Question' : 'Complete'} <ChevronRight size={18}/>
               </button>
-            </div>
-            <div className="question-card">
-              <div className="question-card-head">
-                <span className="question-label">{activeCurriculumQuestion?.difficultyLabel.toUpperCase()} CHALLENGE</span>
-                <span className={`question-source-badge source-${questionSource}`}>
-                  {questionSource === 'ai-live'
-                    ? 'AI Generated'
-                    : questionSource === 'ai-offline'
-                      ? 'Smart Random AI'
-                      : 'Curriculum Bank'}
-                </span>
-              </div>
-              <div className="question-progress"><span>STAGE {missionStep + 1} OF {missionQuestionList.length}</span><div><i style={{ width: `${((missionStep + 1) / Math.max(1, missionQuestionList.length)) * 100}%` }}/></div><b>{activeCurriculumQuestion?.difficultyLabel.toUpperCase()}</b></div>
-              <h3>{activeCurriculumQuestion?.questionText}</h3>
-              <div className="answer-list">
-                {activeCurriculumQuestion?.options.map((option, i) => <button key={`${activeCurriculumQuestion.questionId}-${i}`} className={`answer-option ${answer === i ? 'chosen' : ''}`} onClick={() => setAnswer(i)}><span>{String.fromCharCode(65 + i)}</span>{option}{answer === i && <Check size={18}/>}</button>)}
-              </div>
-            </div>
-            {hint && <div className="hint-card"><Sparkles size={17}/><div><b>{t.tutor}</b><p>{hint}</p></div></div>}
-            {answer !== null && answer !== activeCurriculumQuestion?.correctAnswer && <div className="feedback wrong">Not quite! Check Kito's hint below and try again.</div>}
-            {answer === activeCurriculumQuestion?.correctAnswer && <div className="feedback right"><Check size={17}/> {activeCurriculumQuestion ? getQuestionExplanation(activeCurriculumQuestion, language) : 'Correct!'}</div>}
-            <div className="lesson-actions">
-              <button className="secondary-button kito-call" onClick={() => {
-                const nextHint = activeCurriculumQuestion ? getQuestionTutorHint(activeCurriculumQuestion, language, 1) : getOfflineHint(selected, language);
-                setHint(nextHint);
-                setKitoAssistToken(v => v + 1);
-                speak(nextHint);
-              }}><HelpCircle size={17}/>{t.ask}</button>
-              <button className="primary-button" disabled={answer !== activeCurriculumQuestion?.correctAnswer} onClick={completeMission}>{missionStep < missionQuestionList.length - 1 ? 'CONTINUE CHALLENGE' : t.check}<ChevronRight size={18}/></button>
             </div>
           </section>
         </div>
