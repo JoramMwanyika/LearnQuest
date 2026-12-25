@@ -14,6 +14,13 @@ const backend = defineBackend({
   kitoTutor,
 });
 
+// Wire persistent DynamoDB table for idempotent one-time reward writes
+const rewardTable = backend.data.resources.tables.RewardTransaction;
+if (rewardTable) {
+  backend.validateCombat.addEnvironment('REWARD_TABLE_NAME', rewardTable.tableName);
+  rewardTable.grantWriteData(backend.validateCombat.resources.lambda);
+}
+
 // Least-privilege IAM policy allowing Kito to invoke Amazon Bedrock foundation models & inference profiles
 backend.kitoTutor.resources.lambda.addToRolePolicy(
   new PolicyStatement({

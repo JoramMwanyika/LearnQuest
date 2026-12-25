@@ -3036,3 +3036,642 @@ body.lq-game-active .game-world-shell{
   min-width:170px;
   justify-content:center;
 }
+
+/* ── Island Treasure Quest: Trail, Puzzle Ruins, Guardian & Crate ─ */
+.quest-trail{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px;
+  padding:8px 10px;
+  border-radius:16px;
+  background:#f4ecde;
+  border:1px solid rgba(180,130,60,.18);
+  overflow-x:auto;
+}
+.quest-trail-node-wrap{
+  display:flex;
+  align-items:center;
+  flex:1;
+  min-width:0;
+}
+.quest-trail-node-wrap:last-child{flex:0 0 auto}
+.quest-node{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  border:none;
+  background:transparent;
+  padding:4px 6px;
+  border-radius:12px;
+  cursor:pointer;
+  text-align:left;
+  color:#475569;
+  transition:background .15s ease,transform .12s ease;
+}
+.quest-node:hover:not(:disabled){background:rgba(255,255,255,.7)}
+.quest-node:disabled{cursor:not-allowed;opacity:.55}
+.quest-node-circle{
+  flex:0 0 30px;
+  width:30px;
+  height:30px;
+  border-radius:999px;
+  background:#fff;
+  border:2px solid #cbd5e1;
+  display:grid;
+  place-items:center;
+  font-size:14px;
+  color:#64748b;
+}
+.quest-node.is-active .quest-node-circle{
+  border-color:#0f766e;
+  background:#ccfbf1;
+  color:#0f766e;
+  box-shadow:0 0 0 3px rgba(15,118,110,.18);
+}
+.quest-node.is-done .quest-node-circle{
+  border-color:#16a34a;
+  background:#16a34a;
+  color:#fff;
+}
+.quest-node-text{
+  display:flex;
+  flex-direction:column;
+  line-height:1.15;
+  white-space:nowrap;
+}
+.quest-node-text strong{font-size:11.5px;font-weight:800;color:#1e293b}
+.quest-node-text small{font-size:10px;color:#64748b;font-weight:700}
+.quest-node.is-active .quest-node-text strong{color:#0f766e}
+.quest-trail-line{
+  flex:1;
+  min-width:10px;
+  height:3px;
+  border-radius:999px;
+  background:#cbd5e1;
+  margin:0 4px;
+}
+.quest-trail-line.is-done{background:#16a34a}
+
+/* Guardian Bridge HP bar */
+.guardian-bridge-bar{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:10px 14px;
+  border-radius:16px;
+  background:linear-gradient(135deg,#fff7ed,#fef3c7);
+  border:1.5px solid #f59e0b55;
+}
+.guardian-avatar{
+  width:40px;
+  height:40px;
+  flex:0 0 40px;
+  border-radius:12px;
+  background:#fff;
+  display:grid;
+  place-items:center;
+  font-size:22px;
+  box-shadow:0 4px 10px rgba(245,158,11,.2);
+}
+.guardian-hp-wrap{flex:1;min-width:0}
+.guardian-hp-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-bottom:5px;
+  font-size:12.5px;
+  color:#78350f;
+}
+.guardian-hp-head span{font-weight:800;color:#b45309}
+.guardian-hp-track{
+  height:9px;
+  border-radius:999px;
+  background:rgba(120,53,15,.14);
+  overflow:hidden;
+}
+.guardian-hp-track i{
+  display:block;
+  height:100%;
+  border-radius:999px;
+  background:linear-gradient(90deg,#ef4444,#f59e0b);
+  transition:width .35s ease;
+}
+
+/* Puzzle Ruins Ordering Card */
+.puzzle-ruins-card{
+  padding:14px 16px;
+  border-radius:18px;
+  background:#f0f9ff;
+  border:1.5px solid #bae6fd;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.puzzle-ruins-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:13.5px;
+  font-weight:800;
+  color:#0c4a6e;
+}
+.puzzle-reset-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  border:1px solid #7dd3fc;
+  background:#fff;
+  color:#0369a1;
+  font-size:11.5px;
+  font-weight:800;
+  padding:4px 9px;
+  border-radius:999px;
+  cursor:pointer;
+}
+.puzzle-step-list{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+.puzzle-step-btn{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:9px 11px;
+  border-radius:12px;
+  border:1.5px solid #bae6fd;
+  background:#fff;
+  color:#0f172a;
+  font-size:12.5px;
+  font-weight:700;
+  text-align:left;
+  cursor:pointer;
+}
+.puzzle-step-btn.is-picked{
+  border-color:#0284c7;
+  background:#e0f2fe;
+}
+.puzzle-step-btn.is-right{
+  border-color:#16a34a;
+  background:#dcfce7;
+  color:#166534;
+}
+.puzzle-step-btn.is-wrong{
+  border-color:#f59e0b;
+  background:#fef3c7;
+}
+.puzzle-step-num{
+  flex:0 0 22px;
+  width:22px;
+  height:22px;
+  border-radius:999px;
+  background:#0284c7;
+  color:#fff;
+  display:grid;
+  place-items:center;
+  font-size:11.5px;
+  font-weight:800;
+}
+.puzzle-step-btn:not(.is-picked) .puzzle-step-num{
+  background:#e2e8f0;
+  color:#64748b;
+}
+.puzzle-feedback{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-size:12.5px;
+  font-weight:700;
+}
+.puzzle-feedback.is-wrong{color:#92400e}
+.puzzle-feedback.is-right{color:#15803d}
+
+/* Final Treasure Crate Stage */
+.crate-stage{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  gap:14px;
+  padding:22px 16px 14px;
+  border-radius:20px;
+  background:linear-gradient(180deg,#fffbeb 0%,#fef3c7 100%);
+  border:1.5px solid #f59e0b55;
+}
+.crate-icon-wrap{
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:92px;
+  height:92px;
+  border-radius:26px;
+  background:#fff;
+  box-shadow:0 12px 30px rgba(245,158,11,.28);
+}
+.crate-big-emoji{font-size:48px;line-height:1}
+.crate-sparkle{
+  position:absolute;
+  top:-8px;
+  right:-8px;
+  color:#f59e0b;
+}
+.crate-stage h3{
+  margin:0;
+  font-size:21px;
+  color:#78350f;
+}
+.crate-sub{
+  margin:0;
+  font-size:14px;
+  color:#92400e;
+  max-width:360px;
+}
+.crate-loot-grid{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+  width:100%;
+  max-width:440px;
+}
+.crate-loot-pill{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:4px;
+  padding:12px 8px;
+  border-radius:16px;
+  background:#fff;
+  border:1px solid rgba(180,130,60,.2);
+  box-shadow:0 6px 16px rgba(15,23,42,.06);
+}
+.crate-loot-pill strong{font-size:14px;color:#1e293b}
+.crate-loot-pill small{font-size:11px;color:#64748b;font-weight:700}
+.crate-badge-emoji{font-size:20px;line-height:1}
+.crate-effort-note{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:6px 12px;
+  border-radius:999px;
+  background:#ecfdf5;
+  color:#065f46;
+  font-size:12.5px;
+  font-weight:700;
+}
+.crate-open-btn{
+  min-width:200px;
+  justify-content:center;
+}
+
+@media (max-width:560px){
+  .quest-node-text small{display:none}
+  .puzzle-step-list{grid-template-columns:1fr}
+  .crate-loot-grid{grid-template-columns:1fr}
+}
+
+/* ── Phase 1 Treasure Quest Extras (Lanterns, Stones, Guardian Shield, Match Pairs) ─ */
+.checkpoint-visual-row{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 12px;
+  border-radius:14px;
+  background:#fff;
+  border:1px solid rgba(15,23,42,.08);
+}
+.checkpoint-visual-row small{
+  margin-left:auto;
+  font-size:12px;
+  font-weight:800;
+  color:#475569;
+}
+.lantern-pip,.stone-pip{
+  font-size:18px;
+  opacity:.4;
+  transition:transform .2s ease,opacity .2s ease;
+}
+.lantern-pip.is-lit,.stone-pip.is-fixed{
+  opacity:1;
+  transform:scale(1.15);
+}
+
+.guardian-bridge-bar.has-shield{
+  border-color:#0284c7;
+  background:linear-gradient(135deg,#e0f2fe,#fef3c7);
+}
+.guardian-combo-pill{
+  margin-right:8px;
+  padding:2px 8px;
+  border-radius:999px;
+  background:#ea580c;
+  color:#fff;
+  font-size:11px;
+}
+.guardian-hp-segments{
+  display:grid;
+  grid-template-columns:repeat(5,1fr);
+  gap:5px;
+}
+.guardian-hp-segments i{
+  height:10px;
+  border-radius:999px;
+  background:linear-gradient(90deg,#ef4444,#f59e0b);
+  transition:opacity .25s ease,transform .25s ease;
+}
+.guardian-hp-segments i.is-broken{
+  background:#e2e8f0;
+  opacity:.55;
+}
+
+.match-pairs-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+.match-col{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.match-tile{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:11px 12px;
+  border-radius:12px;
+  border:1.5px solid #cbd5e1;
+  background:#f8fafc;
+  color:#0f172a;
+  font-size:13.5px;
+  font-weight:700;
+  text-align:left;
+  cursor:pointer;
+}
+.match-tile.is-selected{
+  border-color:#0f766e;
+  background:#ccfbf1;
+  color:#115e59;
+}
+.match-tile.is-matched{
+  border-color:#16a34a;
+  background:#dcfce7;
+  color:#166534;
+  cursor:default;
+}
+.match-tile:disabled:not(.is-matched){opacity:.7;cursor:default}
+
+.short-problem-wrap{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.short-problem-row{
+  display:flex;
+  gap:8px;
+}
+.short-problem-row input{
+  flex:1;
+  border-radius:12px;
+  border:1.5px solid #cbd5e1;
+  padding:10px 13px;
+  font-size:14px;
+  background:#fff;
+  color:#0f172a;
+}
+.short-problem-row input:focus{outline:none;border-color:#0f766e}
+
+.crate-learned-box,.crate-revise-list{
+  width:100%;
+  max-width:440px;
+  text-align:left;
+  padding:11px 14px;
+  border-radius:14px;
+  background:#fff;
+  border:1px solid rgba(180,130,60,.2);
+  font-size:13px;
+  color:#334155;
+}
+.crate-learned-box ul,.crate-revise-list ul{
+  margin:6px 0 0;
+  padding-left:18px;
+}
+.crate-learned-box li,.crate-revise-list li{margin-bottom:3px}
+.crate-action-row{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:10px;
+}
+.crate-retry-box{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  gap:12px;
+  padding:20px 16px;
+  border-radius:20px;
+  background:#fff7ed;
+  border:1.5px solid #fdba74;
+}
+.crate-retry-box h3{margin:0;color:#9a3412}
+.crate-retry-box p{margin:0;font-size:14px;color:#7c2d12}
+
+@media (prefers-reduced-motion: reduce){
+  .lantern-pip,.stone-pip,.guardian-hp-segments i,.kito-orb,.kito-orb-wave,.kito-dots i{
+    animation:none !important;
+    transition:none !important;
+  }
+}
+
+/* ── Hidden Bonus Islands Mini-Games ───────────────────────────── */
+.hidden-island-modal{max-width:500px}
+.hidden-lock-box{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  gap:10px;
+  padding:28px 18px;
+  border-radius:18px;
+  background:#f8fafc;
+  color:#475569;
+  font-size:14px;
+  font-weight:700;
+}
+.word-game-box,.memory-game-box{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.word-scramble-tiles{
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:10px 0;
+}
+.word-scramble-tiles span{
+  width:40px;
+  height:44px;
+  border-radius:12px;
+  background:linear-gradient(180deg,#fef08a,#f59e0b);
+  color:#451a03;
+  font:800 20px/1 'Fredoka','Nunito',sans-serif;
+  display:grid;
+  place-items:center;
+  box-shadow:0 4px 0 #b45309;
+}
+.word-clue{
+  margin:0;
+  text-align:center;
+  font-size:14px;
+  font-weight:700;
+  color:#334155;
+}
+.hidden-score-note{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:12.5px;
+  font-weight:800;
+  color:#6d28d9;
+}
+.memory-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:13px;
+  font-weight:800;
+  color:#334155;
+}
+.memory-grid{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:8px;
+}
+.memory-card{
+  min-height:74px;
+  padding:8px 6px;
+  border-radius:14px;
+  border:2px solid #cbd5e1;
+  background:linear-gradient(180deg,#0f766e,#0d9488);
+  color:#fff;
+  font-size:12.5px;
+  font-weight:800;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  cursor:pointer;
+  transition:transform .14s ease,background .15s ease;
+}
+.memory-card:hover{transform:translateY(-2px)}
+.memory-card.is-up{
+  background:#fff;
+  color:#0f172a;
+  border-color:#0d9488;
+}
+.memory-card.is-done{
+  background:#dcfce7;
+  color:#166534;
+  border-color:#16a34a;
+}
+@media (max-width:480px){
+  .memory-grid{grid-template-columns:repeat(2,1fr)}
+}
+
+/* ── Phase 2: Discovery Journal & Comeback Treasure ────────────── */
+.journal-modal{max-width:540px}
+.comeback-banner{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:11px 14px;
+  border-radius:14px;
+  background:linear-gradient(135deg,#fef3c7,#fde68a);
+  border:1.5px solid #f59e0b66;
+  color:#78350f;
+}
+.comeback-banner strong{display:block;font-size:13.5px}
+.comeback-banner p{margin:2px 0 0;font-size:12.5px;line-height:1.35}
+
+.journal-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+.journal-card{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  gap:6px;
+  padding:16px 12px;
+  border-radius:16px;
+  border:1.5px solid rgba(15,23,42,.1);
+  background:#fff;
+  color:#1e293b;
+  cursor:pointer;
+  transition:transform .14s ease,border-color .15s ease;
+}
+.journal-card.is-unlocked:hover{
+  transform:translateY(-2px);
+  border-color:#0f766e;
+}
+.journal-card.is-locked{
+  background:#f1f5f9;
+  color:#64748b;
+  cursor:not-allowed;
+  opacity:.72;
+}
+.journal-card-icon{
+  width:42px;
+  height:42px;
+  border-radius:12px;
+  background:#f8fafc;
+  display:grid;
+  place-items:center;
+  font-size:22px;
+}
+.journal-card strong{font-size:13.5px}
+.journal-card small{font-size:11.5px;color:#64748b;font-weight:700}
+
+.journal-detail-card{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.journal-detail-head{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.journal-detail-emoji{font-size:28px}
+.journal-detail-head h3{margin:0;font-size:19px;color:#0f172a}
+.journal-idea{margin:0;font-size:14.5px;line-height:1.45;color:#1e293b}
+.journal-kenya-box{
+  padding:11px 14px;
+  border-radius:14px;
+  background:#ecfdf5;
+  border:1px solid #a7f3d0;
+  color:#065f46;
+}
+.journal-kenya-box strong{display:block;font-size:12.5px;margin-bottom:3px}
+.journal-kenya-box p{margin:0;font-size:13.5px;line-height:1.4}
+.journal-quiz-box{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding:12px 14px;
+  border-radius:14px;
+  background:#fff;
+  border:1px solid rgba(15,23,42,.08);
+}
+.journal-quiz-box strong{font-size:13.5px;color:#0f172a}
+@media (max-width:480px){
+  .journal-grid{grid-template-columns:1fr}
+}

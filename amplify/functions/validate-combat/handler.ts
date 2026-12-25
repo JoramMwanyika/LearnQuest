@@ -31,8 +31,60 @@ const SERVER_ANSWER_KEYS: Record<string, number> = {
   'kilele-ushairi': 1,
 };
 
-// In-memory warm container idempotency guard (supplemented by RewardTransaction conditional write in DynamoDB)
+// Persistent conditional-write idempotency guard keyed by transactionId (DynamoDB RewardTransaction table)
+const REWARD_TABLE_NAME = process.env.REWARD_TABLE_NAME || '';
 const processedTransactions = new Set<string>();
+
+async function claimTransactionId(
+  transactionId: string,
+  sessionId: string,
+  studentSub: string,
+  xpDelta: number,
+  gemsDelta: number,
+  starsDelta: number
+): Promise<'claimed' | 'duplicate'> {
+  if (!REWARD_TABLE_NAME) {
+    if (processedTransactions.has(transactionId)) return 'duplicate';
+    processedTransactions.add(transactionId);
+    return 'claimed';
+  }
+
+  try {
+    // Dynamically load AWS SDK DynamoDB client provided by the AWS Lambda Node.js 22 runtime
+    const pkgName = '@aws-sdk/client-dynamodb';
+    const ddbMod = (await import(/* @vite-ignore */ pkgName)) as {
+      DynamoDBClient: new (cfg: Record<string, unknown>) => { send: (cmd: unknown) => Promise<unknown> };
+      PutItemCommand: new (input: Record<string, unknown>) => unknown;
+    };
+    const ddb = new ddbMod.DynamoDBClient({});
+    const now = new Date().toISOString();
+    await ddb.send(
+      new ddbMod.PutItemCommand({
+        TableName: REWARD_TABLE_NAME,
+        Item: {
+          id: { S: transactionId },
+          transactionId: { S: transactionId },
+          sessionId: { S: sessionId },
+          owner: { S: studentSub },
+          xpDelta: { N: String(xpDelta) },
+          gemsDelta: { N: String(gemsDelta) },
+          starsDelta: { N: String(starsDelta) },
+          createdAt: { S: now },
+          updatedAt: { S: now },
+          __typename: { S: 'RewardTransaction' },
+        },
+        ConditionExpression: 'attribute_not_exists(id)',
+      })
+    );
+    return 'claimed';
+  } catch (err) {
+    const name = err instanceof Error ? err.name : '';
+    if (name === 'ConditionalCheckFailedException') {
+      return 'duplicate';
+    }
+    throw err;
+  }
+}
 
 function logCloudWatch(level: 'INFO' | 'WARN' | 'ERROR', event: string, details: Record<string, unknown>) {
   const entry = JSON.stringify({
@@ -100,7 +152,23 @@ export const handler = async (event: AppSyncResolverEvent) => {
         return JSON.stringify({ accepted: false, reason: 'MISSING_IDEMPOTENCY_KEY' });
       }
 
-      if (processedTransactions.has(transactionId)) {
+      // Authoritative server-side XP/Gem bounds — never trust arbitrary client XP
+      const gradeBonus = (grade - 7) * 10;
+      const accuracyRatio = Math.min(1, correctCount / totalQuestions);
+      const baseXp = isBoss ? 85 : 30;
+      const computedXp = Math.round(baseXp * Math.max(0.4, accuracyRatio) + gradeBonus + Math.min(15, maxCombo * 3));
+      const computedGems = (isBoss ? 35 : 10) + Math.min(10, maxCombo * 2);
+      const computedStars = isBoss && accuracyRatio >= 0.5 ? 3 : accuracyRatio >= 0.5 ? 1 : 0;
+
+      const claimStatus = await claimTransactionId(
+        transactionId,
+        sessionId,
+        studentSub,
+        computedXp,
+        computedGems,
+        computedStars
+      );
+      if (claimStatus === 'duplicate') {
         logCloudWatch('WARN', 'DuplicateRewardPrevented', { studentSub, transactionId, sessionId });
         return JSON.stringify({
           accepted: true,
@@ -110,15 +178,6 @@ export const handler = async (event: AppSyncResolverEvent) => {
           gemsGranted: 0,
         });
       }
-      processedTransactions.add(transactionId);
-
-      // Authoritative server-side XP/Gem bounds — never trust arbitrary client XP
-      const gradeBonus = (grade - 7) * 10;
-      const accuracyRatio = Math.min(1, correctCount / totalQuestions);
-      const baseXp = isBoss ? 85 : 30;
-      const computedXp = Math.round(baseXp * Math.max(0.4, accuracyRatio) + gradeBonus + Math.min(15, maxCombo * 3));
-      const computedGems = (isBoss ? 35 : 10) + Math.min(10, maxCombo * 2);
-      const computedStars = isBoss && accuracyRatio >= 0.5 ? 3 : accuracyRatio >= 0.5 ? 1 : 0;
 
       logCloudWatch('INFO', 'RewardProcessed', {
         studentSub,

@@ -45,6 +45,35 @@ export type DifficultyTier = 1 | 2 | 3 | 4;
 export type DifficultyName = 'Recall' | 'Understanding' | 'Application' | 'Mastery';
 export type LearningMode = 'study' | 'practice' | 'combat' | 'boss' | 'revision';
 
+export type QuestCheckpointId = 'trail-gate' | 'puzzle-ruins' | 'guardian-bridge' | 'final-crate';
+
+export interface IslandQuestProgress {
+  islandId: string;
+  subjectId: SubjectId;
+  completedCheckpoints: QuestCheckpointId[];
+  currentCheckpoint: QuestCheckpointId;
+  /** Resume index inside the active checkpoint (saved after every answer) */
+  checkpointStep?: number;
+  /** Count of correct answers achieved inside the active checkpoint */
+  checkpointCorrect?: number;
+  /** Whether the Guardian Bridge halfway shield has already been broken */
+  guardianShieldBroken?: boolean;
+  /** Active combo streak during Guardian Bridge */
+  guardianCombo?: number;
+  /** Topics missed on Treasure Crate so the learner sees what to revise */
+  crateMissedTopics?: string[];
+  /** Topics to reinforce after 2 wrong attempts */
+  requeuedTopics?: string[];
+  /** Idempotent transaction key for one-time crate reward grant */
+  crateTransactionId?: string;
+  crateOpened: boolean;
+  effortPoints: number;
+  retriesCount: number;
+  rewardClaimedAt?: string;
+  rewardBadge?: string;
+  updatedAt: string;
+}
+
 export interface LearningObjective {
   objectiveId: string;
   subjectId: SubjectId;

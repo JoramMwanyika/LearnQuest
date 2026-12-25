@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { LocalLesson } from '../curriculum';
 import type {
+  IslandQuestProgress,
   LocalUserProfile,
   PlayerInventoryState,
   PostBattleSummary,
@@ -67,6 +68,7 @@ class LearnQuestDB extends Dexie {
   battleSessions!: Table<StoredBattleSession, string>;
   battleEvents!: Table<StoredBattleEvent, string>;
   userProfile!: Table<LocalUserProfile, string>;
+  questProgress!: Table<IslandQuestProgress, string>;
 
   constructor() {
     super('LearnQuestLocal');
@@ -106,10 +108,38 @@ class LearnQuestDB extends Dexie {
       battleEvents: 'eventId, sessionId, synced',
       userProfile: 'id',
     });
+    this.version(6).stores({
+      progress: 'eventId, subjectId, islandId, synced, completedAt',
+      settings: 'key',
+      lessons: 'id, subjectId, title',
+      inventory: 'id',
+      mastery: 'objectiveId, subjectId, islandId, status',
+      battleSessions: 'sessionId, synced',
+      battleEvents: 'eventId, sessionId, synced',
+      userProfile: 'id',
+      questProgress: 'islandId, subjectId, crateOpened',
+    });
   }
 }
 
 export const db = new LearnQuestDB();
+
+export async function loadAllQuestProgress(): Promise<Record<string, IslandQuestProgress>> {
+  const rows = await db.questProgress.toArray();
+  const map: Record<string, IslandQuestProgress> = {};
+  for (const row of rows) {
+    map[row.islandId] = row;
+  }
+  return map;
+}
+
+export async function loadIslandQuestProgress(islandId: string): Promise<IslandQuestProgress | null> {
+  return (await db.questProgress.get(islandId)) ?? null;
+}
+
+export async function saveIslandQuestProgress(progress: IslandQuestProgress): Promise<void> {
+  await db.questProgress.put({ ...progress, updatedAt: new Date().toISOString() });
+}
 
 export async function loadUserProfile(): Promise<LocalUserProfile | null> {
   const profile = await db.userProfile.get('current');
@@ -249,6 +279,7 @@ export async function resetLocalProgress() {
   await db.mastery.clear();
   await db.battleSessions.clear();
   await db.battleEvents.clear();
+  await db.questProgress.clear();
 }
 
 export async function getLocalStats() {

@@ -71,7 +71,7 @@ const authoredQuestionsByIsland: Record<string, Omit<CurriculumQuestion, 'grade'
       objectiveId: 'obj-sci-harbour',
       difficulty: 3,
       difficultyLabel: 'Application',
-      questionText: 'Alex builds a circuit with a good battery and bulb, but leaves one clip touching plastic insulation instead of bare copper. What should Alex do next?',
+      questionText: 'A student builds a circuit with a good battery and bulb, but leaves one clip touching plastic insulation instead of bare copper. What should they do next?',
       options: [
         'Strip the plastic tip and clamp the metal clip directly onto bare copper wire',
         'Add two more plastic covers to trap the electricity',

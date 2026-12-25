@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Island, Language, PlayerInventoryState, StudentMasteryRecord, SubjectId } from '../types';
+import type { Island, Language, PlayerInventoryState, QuestCheckpointId, StudentMasteryRecord, SubjectId } from '../types';
 import type { RewardGrantOutput } from './combat/RewardSystem';
 import { createBossForIsland } from './combat/BossController';
 import { getEnemyRosterForIsland } from './combat/EnemyCombat';
@@ -22,8 +22,12 @@ export interface WorldMapData {
   inventory: PlayerInventoryState;
   masteryRecords: StudentMasteryRecord[];
   unlockedFightIds: string[];
+  questCompletedByIsland?: Record<string, QuestCheckpointId[]>;
   initialMode?: 'sailing' | 'island';
   onIslandSelected: (island: Island) => void;
+  onCheckpointReached?: (island: Island, checkpointId: QuestCheckpointId) => void;
+  onLockedGateHit?: (island: Island, checkpointId: QuestCheckpointId) => void;
+  onHiddenGameTrigger?: (gameId: 'word-scramble' | 'memory-match') => void;
   onChallengeRequired?: (island: Island, targetAction: 'battle-enemy' | 'battle-boss') => void;
   onModeChange?: (mode: 'sailing' | 'island', island: Island) => void;
   onSailIslandChange?: (island: Island) => void;
@@ -1579,11 +1583,27 @@ export class IslandExploreScene extends Phaser.Scene {
   private islandIndex = 0;
   private design!: IslandDesign;
   private alex!: Phaser.GameObjects.Image;
+  private alexShadow!: Phaser.GameObjects.Ellipse;
   private kito!: Phaser.GameObjects.Image;
   private npc!: Phaser.GameObjects.Image;
   private questMark!: Phaser.GameObjects.Text;
   private chest!: Phaser.GameObjects.Image;
   private chestOpened = false;
+  private wasOnGround = false;
+  private questStops: {
+    id: QuestCheckpointId;
+    x: number;
+    gateX?: number;
+    gateVisual?: Phaser.GameObjects.Rectangle;
+    gateOpened?: boolean;
+    badge: Phaser.GameObjects.Text;
+    marker: Phaser.GameObjects.Arc;
+    label: string;
+  }[] = [];
+  private autoStopCooldown = 0;
+  private lastAutoStopId: QuestCheckpointId | null = null;
+  private restoredLayer?: Phaser.GameObjects.Container;
+  private restoredKey = '';
   private collectibles: { sprite: Phaser.GameObjects.Image; collected: boolean }[] = [];
   private coinSprites: { sprite: Phaser.GameObjects.Image; collected: boolean }[] = [];
   private movingRuntimes: MovingPlatformRuntime[] = [];
@@ -1602,9 +1622,10 @@ export class IslandExploreScene extends Phaser.Scene {
   private lastPromptKey = '';
   private isLeaving = false;
 
-  private readonly worldW = 1900;
+  private readonly worldW = 3380;
   private readonly worldH = 680;
   private readonly dockX = 160;
+  private readonly trailGroundY = 472;
 
   constructor() { super('IslandExploreScene'); }
 
@@ -1625,15 +1646,23 @@ export class IslandExploreScene extends Phaser.Scene {
     this.isLeaving = false;
     this.onLadder = false;
     this.knockbackTimer = 0;
+    this.questStops = [];
+    this.autoStopCooldown = 0;
+    this.lastAutoStopId = null;
+    this.wasOnGround = false;
+    this.restoredLayer = undefined;
+    this.restoredKey = '';
   }
 
   create() {
     this.cameras.main.setBounds(0, 0, this.worldW, this.worldH);
     this.paintParallaxWorld();
     this.paintTerrainAndProps();
+    this.buildExpeditionTrail();
     this.buildInteractiveEntities();
 
-    this.alex = this.add.image(195, 430, 'alex-sprite').setDepth(9).setScale(1.02);
+    this.alexShadow = this.add.ellipse(195, 474, 48, 13, 0x0b2540, 0.34).setDepth(8);
+    this.alex = this.add.image(195, 430, 'alex-sprite').setDepth(9).setScale(1.06);
     this.kito = this.add.image(155, 290, 'kito-sprite').setDepth(10).setScale(0.95);
 
     this.cameras.main.startFollow(this.alex, true, 0.1, 0.1);
@@ -1666,6 +1695,7 @@ export class IslandExploreScene extends Phaser.Scene {
     };
     const onWorldUpdate = (data: WorldMapData) => {
       this.world = data;
+      this.syncQuestGateVisuals();
     };
 
     this.game.events.on('ctrl:input', onInput, this);
@@ -1944,6 +1974,197 @@ export class IslandExploreScene extends Phaser.Scene {
     this.drawSubjectLandmark(g, d.landmarkPos.x, d.landmarkPos.y);
   }
 
+  private spawnDustPuff(x: number, y: number) {
+    for (let i = 0; i < 4; i += 1) {
+      const p = this.add.circle(x + Phaser.Math.Between(-14, 14), y, Phaser.Math.Between(3, 6), 0xfef3c7, 0.72).setDepth(8);
+      this.tweens.add({
+        targets: p,
+        x: p.x + Phaser.Math.Between(-24, 24),
+        y: p.y - Phaser.Math.Between(8, 22),
+        alpha: 0,
+        scale: 0.4,
+        duration: 340,
+        ease: 'Quad.easeOut',
+        onComplete: () => p.destroy(),
+      });
+    }
+  }
+
+  private buildExpeditionTrail() {
+    const gy = this.trailGroundY;
+    const g = this.add.graphics().setDepth(4);
+    // Lush extended terrace connecting the main island to the 4 Treasure Quest stops
+    g.fillStyle(this.design.cliffColor, 1);
+    g.fillRect(1840, gy, 1520, 145);
+    g.fillStyle(0x2fa84f, 1);
+    g.fillRect(1840, gy - 8, 1520, 22);
+    g.fillStyle(0x52cc6e, 1);
+    g.fillRect(1840, gy - 8, 1520, 7);
+
+    // Stepping-stone expedition path
+    for (let sx = 1880; sx < 3280; sx += 54) {
+      g.fillStyle(0xe8d5b0, 0.9);
+      g.fillRoundedRect(sx, gy + 1, 34, 8, 4);
+    }
+
+    // Scenic trees & ambient light rays along the long trail
+    [1940, 2270, 2650, 3000, 3260].forEach((tx, idx) => {
+      g.fillStyle(0x6b4423, 1);
+      g.fillRect(tx - 6, gy - 68, 12, 68);
+      g.fillStyle(idx % 2 === 0 ? 0x1c8c42 : 0x26a653, 1);
+      g.fillCircle(tx, gy - 82, 32);
+      g.fillStyle(0x52cc6e, 0.85);
+      g.fillCircle(tx - 10, gy - 90, 18);
+    });
+
+    // Floating warm light motes for richer atmosphere
+    for (let mx = 1920; mx < 3300; mx += 110) {
+      const mote = this.add.circle(mx, gy - Phaser.Math.Between(30, 150), 3, 0xfff3b0, 0.65).setDepth(6);
+      this.tweens.add({
+        targets: mote,
+        y: mote.y - 24,
+        alpha: 0.25,
+        duration: 2400 + (mx % 500),
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+
+    const stopDefs: { id: QuestCheckpointId; x: number; gateX?: number; label: string; emoji: string; color: number }[] = [
+      { id: 'trail-gate', x: 2040, gateX: 2170, label: 'Trail Gate', emoji: '🏮', color: 0xf59e0b },
+      { id: 'puzzle-ruins', x: 2410, gateX: 2540, label: 'Puzzle Ruins', emoji: '🧩', color: 0x0ea5e9 },
+      { id: 'guardian-bridge', x: 2780, gateX: 2910, label: 'Guardian Bridge', emoji: '🛡️', color: 0xef4444 },
+      { id: 'final-crate', x: 3150, label: 'Treasure Crate', emoji: '🧰', color: 0xa855f7 },
+    ];
+
+    stopDefs.forEach(def => {
+      const marker = this.add.circle(def.x, gy - 26, 28, def.color, 0.24)
+        .setStrokeStyle(3.5, def.color, 0.95)
+        .setDepth(6);
+      this.tweens.add({ targets: marker, scale: 1.14, alpha: 0.45, duration: 950, yoyo: true, repeat: -1 });
+
+      const badge = this.add.text(def.x, gy - 78, `${def.emoji} ${def.label}`, {
+        fontFamily: 'Fredoka, sans-serif',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        backgroundColor: '#0f172a',
+        padding: { x: 8, y: 4 },
+      }).setOrigin(0.5).setDepth(8);
+
+      marker.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+        this.world.onCheckpointReached?.(this.island, def.id);
+      });
+
+      let gateVisual: Phaser.GameObjects.Rectangle | undefined;
+      if (def.gateX) {
+        gateVisual = this.add.rectangle(def.gateX, gy - 72, 22, 144, 0x7c2d12, 0.96)
+          .setStrokeStyle(3, 0xfcd34d)
+          .setDepth(7);
+      }
+
+      this.questStops.push({
+        id: def.id,
+        x: def.x,
+        gateX: def.gateX,
+        gateVisual,
+        gateOpened: false,
+        badge,
+        marker,
+        label: def.label,
+      });
+    });
+
+    this.syncQuestGateVisuals(true);
+  }
+
+  private syncQuestGateVisuals(instant = false) {
+    const doneList = this.world.questCompletedByIsland?.[this.island.id] ?? [];
+    for (const stop of this.questStops) {
+      const isDone = doneList.includes(stop.id);
+      stop.badge.setText(isDone ? `✅ ${stop.label}` : stop.label);
+      if (stop.gateVisual && isDone && !stop.gateOpened) {
+        stop.gateOpened = true;
+        if (instant) {
+          stop.gateVisual.y = this.trailGroundY - 210;
+          stop.gateVisual.setAlpha(0.28);
+        } else {
+          this.cameras.main.shake(120, 0.004);
+          this.tweens.add({
+            targets: stop.gateVisual,
+            y: this.trailGroundY - 210,
+            alpha: 0.28,
+            duration: 650,
+            ease: 'Back.easeIn',
+          });
+        }
+      }
+    }
+    this.syncIslandRestoration(doneList);
+  }
+
+  /**
+   * Persistent island restoration: each cleared checkpoint visibly revives
+   * a landmark along the island and stays that way on reload.
+   */
+  private syncIslandRestoration(doneList: QuestCheckpointId[]) {
+    const key = [...doneList].sort().join(',');
+    if (key === this.restoredKey && this.restoredLayer) return;
+    this.restoredKey = key;
+    if (this.restoredLayer) {
+      this.restoredLayer.destroy(true);
+    }
+    const layer = this.add.container(0, 0).setDepth(7);
+    const gy = this.trailGroundY;
+
+    // 1. Trail Gate cleared -> glowing dock & trail lanterns light up
+    if (doneList.includes('trail-gate')) {
+      [260, 1980, 2100].forEach(lx => {
+        const glow = this.add.circle(lx, gy - 54, 18, 0xfef08a, 0.36);
+        const lamp = this.add.text(lx, gy - 54, '🏮', { fontSize: '20px' }).setOrigin(0.5);
+        this.tweens.add({ targets: glow, scale: 1.25, alpha: 0.2, duration: 1100, yoyo: true, repeat: -1 });
+        layer.add([glow, lamp]);
+      });
+    }
+
+    // 2. Puzzle Ruins cleared -> lively harbour birds / butterflies return
+    if (doneList.includes('puzzle-ruins')) {
+      [2340, 2450, 2520].forEach((bx, i) => {
+        const bird = this.add.text(bx, gy - 145 - i * 16, i % 2 === 0 ? '🕊️' : '🦋', { fontSize: '20px' }).setOrigin(0.5);
+        this.tweens.add({
+          targets: bird,
+          x: bx + (i % 2 === 0 ? 70 : -55),
+          y: bird.y - 18,
+          duration: 2100 + i * 350,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+        layer.add(bird);
+      });
+    }
+
+    // 3. Guardian Bridge cleared -> sweeping golden lighthouse beacon beam
+    if (doneList.includes('guardian-bridge')) {
+      const beam = this.add.triangle(2820, gy - 120, 0, 0, 260, -52, 260, 52, 0xfef08a, 0.16).setOrigin(0, 0.5);
+      this.tweens.add({ targets: beam, alpha: 0.28, angle: { from: -8, to: 8 }, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const tower = this.add.text(2820, gy - 118, '🗼', { fontSize: '36px' }).setOrigin(0.5);
+      layer.add([beam, tower]);
+    }
+
+    // 4. Treasure Crate opened -> celebratory golden banner & sparkling stars
+    if (doneList.includes('final-crate')) {
+      [3090, 3150, 3210].forEach((sx, i) => {
+        const star = this.add.text(sx, gy - 135 - (i === 1 ? 18 : 0), '✨', { fontSize: '22px' }).setOrigin(0.5);
+        this.tweens.add({ targets: star, y: star.y - 14, alpha: 0.55, duration: 950 + i * 200, yoyo: true, repeat: -1 });
+        layer.add(star);
+      });
+    }
+
+    this.restoredLayer = layer;
+  }
+
   private buildInteractiveEntities() {
     const d = this.design;
 
@@ -2213,11 +2434,19 @@ export class IslandExploreScene extends Phaser.Scene {
       this.vx = move * moveSpeed;
     }
 
-    if (move !== 0) {
+    if (move !== 0 && this.onGround) {
       this.alex.setFlipX(move < 0);
-      this.alex.setAngle(Math.sin(time / 85) * 4);
+      this.alex.setAngle(Phaser.Math.Linear(this.alex.angle, move * 5.5 + Math.sin(time / 75) * 2.5, 0.25));
+      this.alex.setScale(1.06 + Math.sin(time / 70) * 0.03, 1.06 - Math.sin(time / 70) * 0.03);
+    } else if (move !== 0) {
+      this.alex.setFlipX(move < 0);
+      this.alex.setAngle(Phaser.Math.Linear(this.alex.angle, move * 7, 0.2));
     } else if (this.knockbackTimer <= 0) {
-      this.alex.setAngle(0);
+      this.alex.setAngle(Phaser.Math.Linear(this.alex.angle, 0, 0.2));
+      this.alex.setScale(
+        Phaser.Math.Linear(this.alex.scaleX, 1.06, 0.16),
+        Phaser.Math.Linear(this.alex.scaleY, 1.06 + Math.sin(time / 420) * 0.018, 0.16)
+      );
     }
 
     const upHeld = Boolean(this.cursors?.up.isDown || this.wasd?.W.isDown || this.virtualInput.up);
@@ -2274,6 +2503,61 @@ export class IslandExploreScene extends Phaser.Scene {
               break;
             }
           }
+        }
+      }
+
+      // Extended Expedition Trail ground platform
+      if (!this.onGround && this.vy >= 0 && this.alex.x >= 1835 && this.alex.x <= 3360) {
+        if (prevBottom <= this.trailGroundY + 20 && newBottom >= this.trailGroundY) {
+          this.alex.y = this.trailGroundY - 44;
+          this.vy = 0;
+          this.onGround = true;
+        }
+      }
+
+      // Landing dust puff + subtle squash
+      if (this.onGround && !this.wasOnGround) {
+        this.alex.setScale(1.16, 0.94);
+        this.spawnDustPuff(this.alex.x, this.alex.y + 42);
+      }
+      this.wasOnGround = this.onGround;
+
+      // Update grounded drop shadow beneath the player
+      if (this.alexShadow) {
+        const distFromGround = Math.max(0, this.trailGroundY - (this.alex.y + 44));
+        const shadowScale = Phaser.Math.Clamp(1 - distFromGround / 280, 0.35, 1);
+        this.alexShadow.setPosition(this.alex.x, this.onGround ? this.alex.y + 44 : Math.min(this.trailGroundY, this.alex.y + 52));
+        this.alexShadow.setScale(shadowScale, shadowScale * 0.9);
+        this.alexShadow.setAlpha(0.32 * shadowScale);
+      }
+
+      // Physical gates & automatic Treasure Quest stop triggers
+      if (this.autoStopCooldown > 0) this.autoStopCooldown -= dt;
+      const doneList = this.world.questCompletedByIsland?.[this.island.id] ?? [];
+      for (const stop of this.questStops) {
+        // Block walking past a closed gate until that checkpoint is cleared
+        if (stop.gateX && !doneList.includes(stop.id) && this.alex.x > stop.gateX - 24) {
+          this.alex.x = stop.gateX - 24;
+          this.vx = -60;
+          if (this.autoStopCooldown <= 0) {
+            this.autoStopCooldown = 2.4;
+            this.world.onLockedGateHit?.(this.island, stop.id);
+          }
+        }
+        // Automatically open the stop's questions when the student walks right onto it
+        if (
+          Math.abs(this.alex.x - stop.x) < 42 &&
+          this.alex.y > this.trailGroundY - 120 &&
+          this.autoStopCooldown <= 0 &&
+          this.lastAutoStopId !== stop.id &&
+          !doneList.includes(stop.id)
+        ) {
+          this.lastAutoStopId = stop.id;
+          this.autoStopCooldown = 3.2;
+          this.world.onCheckpointReached?.(this.island, stop.id);
+        }
+        if (this.lastAutoStopId === stop.id && Math.abs(this.alex.x - stop.x) > 85) {
+          this.lastAutoStopId = null;
         }
       }
 

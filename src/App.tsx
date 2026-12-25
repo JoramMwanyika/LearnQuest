@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backpack, BarChart3, Check,
+  Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backpack, BarChart3, BookOpen, Check,
   ChevronDown, ChevronRight, Cloud, Gem, Globe, Hand, HelpCircle, Languages, Lock, Map,
   Maximize, Minimize, Mic, Music2, Plus, RotateCcw, Settings, Smartphone, Sparkles, Sprout, Star, Trophy, User, Volume2, VolumeX, Wifi, X
 } from 'lucide-react';
@@ -14,27 +14,55 @@ import {
   DEFAULT_INVENTORY,
   getLocalStats,
   loadAllMastery,
+  loadAllQuestProgress,
   loadInventory,
   loadUserProfile,
   resetLocalProgress,
   saveBattleResult,
   saveInventory,
+  saveIslandQuestProgress,
   saveProgress,
   saveUserProfile,
   seedLocalLessons,
 } from './offline/db';
 import { syncPendingProgress } from './cloud/sync';
-import type { CurriculumQuestion, Island, Language, LearningMode, LocalUserProfile, PlayerInventoryState, PostBattleSummary, StudentMasteryRecord, SubjectId } from './types';
+import type { CurriculumQuestion, Island, IslandQuestProgress, Language, LearningMode, LocalUserProfile, PlayerInventoryState, PostBattleSummary, QuestCheckpointId, StudentMasteryRecord, SubjectId } from './types';
 import { computeLevelFromXp } from './game/combat/PlayerCombat';
 import { SHIELD_REGISTRY, WEAPON_REGISTRY } from './game/combat/WeaponSystem';
 import type { RewardGrantOutput } from './game/combat/RewardSystem';
 import { generateAIQuestionsForIsland, getQuestionsForIsland, getQuestionExplanation } from './learning/engine';
 import type { QuestionSource } from './ai/questionGenerator';
 import ArmoryModal from './components/ArmoryModal';
+import DiscoveryJournalModal from './components/DiscoveryJournalModal';
+import HiddenIslandGameModal from './components/HiddenIslandGameModal';
+import IslandQuestBar from './components/IslandQuestBar';
+import { hasComebackTreasure } from './learning/discoveryJournal';
 import KitoTutorModal from './components/KitoTutorModal';
 import MasterySummaryModal from './components/MasterySummaryModal';
+import MatchPairsCard from './components/MatchPairsCard';
+import OrderingPuzzleCard from './components/OrderingPuzzleCard';
 import RegistrationModal from './components/RegistrationModal';
+import TreasureCrateCard from './components/TreasureCrateCard';
 import type { KitoTutorContext } from './ai/kitoConversation';
+import {
+  getAdaptiveBadgeLabel,
+  getAdaptiveProfile,
+  recordAdaptiveOutcome,
+  type AdaptiveProfile,
+} from './learning/adaptive';
+import {
+  buildQuestPackFromPool,
+  getActivityText,
+  type QuestActivityItem,
+} from './learning/discoveryHarbourQuest';
+import {
+  createInitialQuestProgress,
+  getCrateLootForIsland,
+  getGuardianForIsland,
+  getNextCheckpoint,
+  getOrderingPuzzleForIsland,
+  getQuestionsForCheckpoint,
+} from './learning/treasureQuest';
 import PhaserCanvas, { type ActionSignal, type ControlInputState, type FlyToSignal } from './game/PhaserCanvas';
 import type { InteractPrompt } from './game/scenes';
 import landingBg from './assets/landing-bg.jpg';
@@ -120,6 +148,24 @@ export default function App() {
   const [masteryRecords, setMasteryRecords] = useState<StudentMasteryRecord[]>([]);
   const [showMasteryModal, setShowMasteryModal] = useState(false);
   const [showKitoTutor, setShowKitoTutor] = useState(false);
+  const [questProgressMap, setQuestProgressMap] = useState<Record<string, IslandQuestProgress>>({});
+  const [activeCheckpoint, setActiveCheckpoint] = useState<QuestCheckpointId>('trail-gate');
+  const [puzzleSolvedFor, setPuzzleSolvedFor] = useState<string | null>(null);
+  const [guardianHits, setGuardianHits] = useState(0);
+  const [guardianShieldUp, setGuardianShieldUp] = useState(false);
+  const [guardianShieldBroken, setGuardianShieldBroken] = useState(false);
+  const [guardianCombo, setGuardianCombo] = useState(0);
+  const [wrongAttemptsOnStep, setWrongAttemptsOnStep] = useState(0);
+  const [stepSolved, setStepSolved] = useState(false);
+  const [stepCorrectCount, setStepCorrectCount] = useState(0);
+  const [missedTopicsThisRun, setMissedTopicsThisRun] = useState<string[]>([]);
+  const [crateRetryRound, setCrateRetryRound] = useState(0);
+  const [shortInput, setShortInput] = useState('');
+  const [crateFailedSummary, setCrateFailedSummary] = useState<string[] | null>(null);
+  const [crateReady, setCrateReady] = useState(false);
+  const [showHiddenGames, setShowHiddenGames] = useState(false);
+  const [showJournal, setShowJournal] = useState(false);
+  const [adaptiveProfile, setAdaptiveProfile] = useState<AdaptiveProfile>(() => getAdaptiveProfile('science'));
   const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
@@ -240,15 +286,17 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       await seedLocalLessons(localLessons);
-      const [loadedStats, loadedInv, loadedMastery, loadedProfile] = await Promise.all([
+      const [loadedStats, loadedInv, loadedMastery, loadedProfile, loadedQuests] = await Promise.all([
         getLocalStats(),
         loadInventory(),
         loadAllMastery(),
         loadUserProfile(),
+        loadAllQuestProgress(),
       ]);
       setStats(loadedStats);
       setInventory(loadedInv);
       setMasteryRecords(loadedMastery);
+      setQuestProgressMap(loadedQuests);
 
       let signedIn = false;
       try {
@@ -361,6 +409,7 @@ export default function App() {
       void enterGameFullscreen();
     }
     setSubject(id);
+    setAdaptiveProfile(getAdaptiveProfile(id));
     setBoatIsland(expandedIslandSets[id][0].id);
     setActivePlayIsland(expandedIslandSets[id][0]);
     setPlayMode('sailing');
@@ -376,17 +425,33 @@ export default function App() {
       setToast(`Earn ${island.requiredXp - statsXpRef.current} more XP to unlock ${island.name}.`);
       return;
     }
+    const existingQuest = questProgressMap[island.id];
+    const startCp: QuestCheckpointId = existingQuest?.crateOpened
+      ? 'final-crate'
+      : existingQuest?.currentCheckpoint ?? 'trail-gate';
     setSelected(island);
     setBoatIsland(island.id);
     setActivePlayIsland(island);
+    setActiveCheckpoint(startCp);
+    setGuardianHits(startCp === 'guardian-bridge' ? existingQuest?.checkpointCorrect ?? 0 : 0);
+    setGuardianShieldBroken(Boolean(existingQuest?.guardianShieldBroken));
+    setGuardianShieldUp(false);
+    setGuardianCombo(existingQuest?.guardianCombo ?? 0);
+    setWrongAttemptsOnStep(0);
+    setStepSolved(false);
+    setStepCorrectCount(existingQuest?.checkpointCorrect ?? 0);
+    setMissedTopicsThisRun(existingQuest?.crateMissedTopics ?? []);
+    setCrateFailedSummary(null);
+    setShortInput('');
+    setCrateReady(Boolean(existingQuest?.crateOpened));
     setHint('');
     setAnswer(null);
-    setMissionStep(0);
+    setMissionStep(existingQuest?.crateOpened ? 0 : existingQuest?.checkpointStep ?? 0);
     setAiQuestions(null);
     setQuestionSource('bank');
     setQuestionRound(r => r + 1);
     setShowLesson(true);
-  }, []);
+  }, [questProgressMap]);
 
   const handleModeChange = useCallback((mode: 'sailing' | 'island', island: Island) => {
     setPlayMode(mode);
@@ -528,8 +593,223 @@ export default function App() {
     () => (selected ? getQuestionsForIsland(subject, selected.id, grade) : []),
     [selected, subject, grade, questionRound]
   );
-  const missionQuestionList = aiQuestions ?? baseQuestionList;
+  const fullIslandPool = aiQuestions ?? baseQuestionList;
+  const missionQuestionList = useMemo(
+    () => getQuestionsForCheckpoint(fullIslandPool, activeCheckpoint),
+    [fullIslandPool, activeCheckpoint]
+  );
+  const questPack = useMemo(
+    () => (selected ? buildQuestPackFromPool(subject, selected.id, fullIslandPool) : null),
+    [selected, subject, fullIslandPool]
+  );
+
+  const activeActivities: QuestActivityItem[] = useMemo(() => {
+    if (!questPack) return [];
+    if (activeCheckpoint === 'final-crate' && crateRetryRound > 0 && questPack.retryPool.length > 0) {
+      return [...questPack.retryPool, ...questPack.checkpoints['final-crate']].slice(0, 5);
+    }
+    return questPack.checkpoints[activeCheckpoint] ?? [];
+  }, [questPack, activeCheckpoint, crateRetryRound]);
+
+  const activeActivity: QuestActivityItem | null = activeActivities[missionStep] ?? null;
+  const activeActivityText = useMemo(
+    () => (activeActivity ? getActivityText(activeActivity, language) : null),
+    [activeActivity, language]
+  );
+
   const activeCurriculumQuestion = missionQuestionList[missionStep] ?? null;
+
+  const nextIslandOption = useMemo(() => {
+    if (!selected) return null;
+    const idx = islands.findIndex(i => i.id === selected.id);
+    if (idx < 0 || idx >= islands.length - 1) return null;
+    return islands[idx + 1];
+  }, [selected, islands]);
+
+  const activeQuestProgress: IslandQuestProgress = useMemo(() => {
+    if (!selected) return createInitialQuestProgress(subject, activePlayIsland.id);
+    return questProgressMap[selected.id] ?? createInitialQuestProgress(subject, selected.id);
+  }, [selected, subject, activePlayIsland.id, questProgressMap]);
+
+  const activeGuardian = useMemo(
+    () =>
+      selected
+        ? getGuardianForIsland(subject, selected, Math.max(1, missionQuestionList.length))
+        : null,
+    [selected, subject, missionQuestionList.length]
+  );
+
+  const activeOrderingPuzzle = useMemo(
+    () => (selected ? getOrderingPuzzleForIsland(subject, selected) : null),
+    [selected, subject]
+  );
+
+  const activeCrateLoot = useMemo(
+    () =>
+      selected
+        ? getCrateLootForIsland(subject, selected, grade, activeQuestProgress.effortPoints)
+        : null,
+    [selected, subject, grade, activeQuestProgress.effortPoints]
+  );
+
+  async function updateQuestProgress(next: IslandQuestProgress) {
+    setQuestProgressMap(prev => ({ ...prev, [next.islandId]: next }));
+    await saveIslandQuestProgress(next);
+  }
+
+  function selectCheckpoint(id: QuestCheckpointId) {
+    setActiveCheckpoint(id);
+    setMissionStep(0);
+    setAnswer(null);
+    setHint('');
+    setWrongAttemptsOnStep(0);
+    setStepSolved(false);
+    setStepCorrectCount(0);
+    setMissedTopicsThisRun([]);
+    setCrateFailedSummary(null);
+    setShortInput('');
+    if (id === 'guardian-bridge') {
+      setGuardianHits(0);
+      setGuardianShieldUp(false);
+      setGuardianShieldBroken(false);
+      setGuardianCombo(0);
+    }
+    setCrateReady(id === 'final-crate' && activeQuestProgress.crateOpened);
+  }
+
+  function recordStepResultInDexie(nextStep: number, nextCorrect: number, nextCombo: number, shieldBrokenNow: boolean, missed: string[]) {
+    if (!selected) return;
+    void updateQuestProgress({
+      ...activeQuestProgress,
+      currentCheckpoint: activeCheckpoint,
+      checkpointStep: nextStep,
+      checkpointCorrect: nextCorrect,
+      guardianCombo: nextCombo,
+      guardianShieldBroken: shieldBrokenNow,
+      crateMissedTopics: missed,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  function recordEffortAttempt(autoShowHint = false) {
+    if (!selected) return;
+    const updated: IslandQuestProgress = {
+      ...activeQuestProgress,
+      effortPoints: activeQuestProgress.effortPoints + 1,
+      retriesCount: activeQuestProgress.retriesCount + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    void updateQuestProgress(updated);
+    if (autoShowHint && activeActivityText) {
+      setHint(activeActivityText.hint);
+    }
+  }
+
+  const openCheckpoint = useCallback((island: Island, checkpointId: QuestCheckpointId) => {
+    setSelected(island);
+    setBoatIsland(island.id);
+    setActivePlayIsland(island);
+    setActiveCheckpoint(checkpointId);
+    setMissionStep(0);
+    setAnswer(null);
+    setHint('');
+    setWrongAttemptsOnStep(0);
+    setStepSolved(false);
+    setStepCorrectCount(0);
+    setMissedTopicsThisRun([]);
+    setCrateFailedSummary(null);
+    setShortInput('');
+    if (checkpointId === 'guardian-bridge') {
+      setGuardianHits(0);
+      setGuardianShieldUp(false);
+      setGuardianShieldBroken(false);
+      setGuardianCombo(0);
+    }
+    const existingQuest = questProgressMap[island.id];
+    setCrateReady(checkpointId === 'final-crate' && Boolean(existingQuest?.crateOpened));
+    setShowLesson(true);
+  }, [questProgressMap]);
+
+  const handleLockedGateHit = useCallback((_island: Island, checkpointId: QuestCheckpointId) => {
+    const names: Record<QuestCheckpointId, string> = {
+      'trail-gate': 'Trail Gate',
+      'puzzle-ruins': 'Puzzle Ruins',
+      'guardian-bridge': 'Guardian Bridge',
+      'final-crate': 'Treasure Crate',
+    };
+    setToast(`Complete ${names[checkpointId]} to open this gate!`);
+  }, []);
+
+  function markCurrentActivityCorrect() {
+    if (stepSolved) return;
+    setStepSolved(true);
+    setWrongAttemptsOnStep(0);
+    const updatedAdaptive = recordAdaptiveOutcome(subject, true, wrongAttemptsOnStep + 1);
+    setAdaptiveProfile(updatedAdaptive);
+    const nextCorrect = stepCorrectCount + 1;
+    setStepCorrectCount(nextCorrect);
+
+    let nextCombo = guardianCombo;
+    let shieldBrokenNow = guardianShieldBroken;
+    if (activeCheckpoint === 'guardian-bridge') {
+      nextCombo = guardianCombo + 1;
+      setGuardianCombo(nextCombo);
+      if (guardianShieldUp && !guardianShieldBroken) {
+        shieldBrokenNow = true;
+        setGuardianShieldBroken(true);
+        setGuardianShieldUp(false);
+        setToast('Shield broken! Great strike!');
+      } else {
+        const nextHits = Math.min(activeActivities.length, guardianHits + 1);
+        setGuardianHits(nextHits);
+        if (nextHits === 2 && !guardianShieldBroken) {
+          setGuardianShieldUp(true);
+          setToast('Guardian raised a shield! Next right answer breaks it!');
+        }
+      }
+    }
+
+    recordStepResultInDexie(missionStep, nextCorrect, nextCombo, shieldBrokenNow, missedTopicsThisRun);
+  }
+
+  function handleSelectOption(i: number) {
+    if (!activeActivity || stepSolved) return;
+    setAnswer(i);
+    if (i === activeActivity.correctAnswer) {
+      markCurrentActivityCorrect();
+    } else {
+      const nextWrong = wrongAttemptsOnStep + 1;
+      setWrongAttemptsOnStep(nextWrong);
+      setGuardianCombo(0);
+      setAdaptiveProfile(recordAdaptiveOutcome(subject, false, nextWrong));
+      if (nextWrong === 1) {
+        recordEffortAttempt(true);
+      } else {
+        // 2nd wrong attempt: show explanation, track topic to revise, and allow moving on cleanly
+        const topicName = activeActivityText?.topic ?? activeActivity.topic;
+        const nextMissed = missedTopicsThisRun.includes(topicName)
+          ? missedTopicsThisRun
+          : [...missedTopicsThisRun, topicName];
+        setMissedTopicsThisRun(nextMissed);
+        recordEffortAttempt(false);
+        recordStepResultInDexie(missionStep, stepCorrectCount, 0, guardianShieldBroken, nextMissed);
+      }
+    }
+  }
+
+  function handleCheckShortProblem() {
+    if (!activeActivity || stepSolved) return;
+    const val = shortInput.trim().toLowerCase();
+    const accepted = activeActivity.acceptedAnswers ?? [];
+    if (accepted.some(a => val.includes(a))) {
+      setAnswer(activeActivity.correctAnswer ?? 0);
+      markCurrentActivityCorrect();
+    } else {
+      const nextWrong = wrongAttemptsOnStep + 1;
+      setWrongAttemptsOnStep(nextWrong);
+      recordEffortAttempt(nextWrong === 1);
+    }
+  }
 
   const playerName = userProfile?.displayName || 'Explorer';
   const playerAvatar = userProfile?.avatar || '🧑🏽‍🎓';
@@ -624,32 +904,118 @@ export default function App() {
   }
 
   async function completeMission() {
-    if (!selected || !activeCurriculumQuestion || answer !== activeCurriculumQuestion.correctAnswer) return;
-    if (missionStep < missionQuestionList.length - 1) {
-      setMissionStep(step => step + 1);
+    if (!selected || !activeActivity) return;
+    const canAdvance = stepSolved || wrongAttemptsOnStep >= 2;
+    if (!canAdvance) return;
+
+    const total = Math.max(1, activeActivities.length);
+    if (missionStep < total - 1) {
+      const nextStep = missionStep + 1;
+      setMissionStep(nextStep);
       setAnswer(null);
       setHint('');
-      speak(missionStep === 0 ? 'Great start! Now explain the idea.' : 'Excellent! Next challenge stage.');
+      setWrongAttemptsOnStep(0);
+      setStepSolved(false);
+      setShortInput('');
+      recordStepResultInDexie(nextStep, stepCorrectCount, guardianCombo, guardianShieldBroken, missedTopicsThisRun);
       return;
     }
-    const xpReward = 60 + (grade - 7) * 10;
-    const eventId = crypto.randomUUID();
-    await saveProgress({
-      eventId,
-      subjectId: subject,
-      islandId: selected.id,
-      lessonId: selected.id,
-      xpEarned: xpReward,
-      score: 100,
-      completedAt: new Date().toISOString()
+
+    // Treasure Crate requires 4/5 correct to open!
+    if (activeCheckpoint === 'final-crate' && stepCorrectCount < Math.min(4, total)) {
+      setCrateFailedSummary(
+        missedTopicsThisRun.length > 0
+          ? missedTopicsThisRun
+          : activeActivities.map(a => getActivityText(a, language).topic).slice(0, 2)
+      );
+      setToast(`You got ${stepCorrectCount}/${total}. Review the tips and retry for the key!`);
+      return;
+    }
+
+    const completedSet = new Set(activeQuestProgress.completedCheckpoints);
+    completedSet.add(activeCheckpoint);
+    const nextCp = getNextCheckpoint(activeCheckpoint);
+
+    if (nextCp) {
+      const updated: IslandQuestProgress = {
+        ...activeQuestProgress,
+        completedCheckpoints: [...completedSet],
+        currentCheckpoint: nextCp,
+        checkpointStep: 0,
+        checkpointCorrect: 0,
+        guardianShieldBroken: false,
+        guardianCombo: 0,
+        updatedAt: new Date().toISOString(),
+      };
+      await updateQuestProgress(updated);
+      setActiveCheckpoint(nextCp);
+      setMissionStep(0);
+      setAnswer(null);
+      setHint('');
+      setWrongAttemptsOnStep(0);
+      setStepSolved(false);
+      setStepCorrectCount(0);
+      setMissedTopicsThisRun([]);
+      setShortInput('');
+      setGuardianHits(0);
+      setGuardianShieldUp(false);
+      setGuardianShieldBroken(false);
+      setGuardianCombo(0);
+      setCrateReady(false);
+      setToast(`Checkpoint cleared! Next stop unlocked.`);
+      return;
+    }
+
+    // Final checkpoint passed (4/5 or better) -> reveal the Treasure Crate!
+    await updateQuestProgress({
+      ...activeQuestProgress,
+      completedCheckpoints: [...completedSet],
+      currentCheckpoint: 'final-crate',
+      checkpointStep: 0,
+      crateMissedTopics: [],
+      updatedAt: new Date().toISOString(),
     });
-    setCompletedIds(prev => [...new Set([...prev, selected.id])]);
-    setUnlockedFightIds(prev => [...new Set([...prev, selected.id])]);
-    await refreshStats();
-    setShowLesson(false);
-    setMissionStep(0);
-    setToast(`Great job, ${playerName}! Challenges cleared on ${selected.name} (+${xpReward} XP)!`);
-    speak(`Awesome work ${playerName}! You completed ${selected.name} and earned ${xpReward} XP!`);
+    setCrateFailedSummary(null);
+    setCrateReady(true);
+    setToast(`You earned the key to ${selected.name}'s Treasure Crate!`);
+  }
+
+  async function handleOpenFinalCrate() {
+    if (!selected || !activeCrateLoot) return;
+    if (!activeQuestProgress.crateOpened) {
+      const eventId = crypto.randomUUID();
+      await saveProgress({
+        eventId,
+        subjectId: subject,
+        islandId: selected.id,
+        lessonId: selected.id,
+        xpEarned: activeCrateLoot.xp,
+        score: 100,
+        completedAt: new Date().toISOString(),
+      });
+      const nextInv: PlayerInventoryState = {
+        ...inventory,
+        gems: inventory.gems + activeCrateLoot.gems,
+        earnedBadges: [...new Set([...inventory.earnedBadges, activeCrateLoot.badgeName])],
+      };
+      setInventory(nextInv);
+      await saveInventory(nextInv);
+      setCompletedIds(prev => [...new Set([...prev, selected.id])]);
+      setUnlockedFightIds(prev => [...new Set([...prev, selected.id])]);
+      await refreshStats();
+
+      await updateQuestProgress({
+        ...activeQuestProgress,
+        completedCheckpoints: ['trail-gate', 'puzzle-ruins', 'guardian-bridge', 'final-crate'],
+        currentCheckpoint: 'final-crate',
+        crateOpened: true,
+        rewardClaimedAt: new Date().toISOString(),
+        rewardBadge: activeCrateLoot.badgeName,
+        updatedAt: new Date().toISOString(),
+      });
+      setToast(`Treasure opened! +${activeCrateLoot.xp} XP, +${activeCrateLoot.gems} Gems & ${activeCrateLoot.badgeName}!`);
+      speak(`Treasure unlocked, ${playerName}! You earned ${activeCrateLoot.xp} XP and ${activeCrateLoot.gems} gems!`);
+    }
   }
 
   async function syncNow() {
@@ -676,6 +1042,16 @@ export default function App() {
     [subjectCompletedIds, unlockedFightIds]
   );
 
+  const questCompletedByIsland = useMemo(() => {
+    const map: Record<string, QuestCheckpointId[]> = {};
+    for (const [id, rec] of Object.entries(questProgressMap)) {
+      map[id] = rec.completedCheckpoints ?? [];
+    }
+    return map;
+  }, [questProgressMap]);
+
+  const comebackInfo = useMemo(() => hasComebackTreasure(questProgressMap), [questProgressMap]);
+
   const worldData = useMemo(() => ({
     subject,
     islands,
@@ -684,6 +1060,7 @@ export default function App() {
     language,
     completedIds: subjectCompletedIds,
     unlockedFightIds: allUnlockedFightIds,
+    questCompletedByIsland,
     boatIsland,
     inventory: {
       ...inventory,
@@ -691,6 +1068,8 @@ export default function App() {
     },
     masteryRecords,
     onIslandSelected: openIsland,
+    onCheckpointReached: openCheckpoint,
+    onLockedGateHit: handleLockedGateHit,
     onModeChange: handleModeChange,
     onSailIslandChange: handleSailIslandChange,
     onNearInteractable: handleNearInteractable,
@@ -699,7 +1078,7 @@ export default function App() {
     onBattleStateChange: handleBattleStateChange,
     onBattleCompleted: handleBattleCompleted,
     onSpeak: speak,
-  }), [subject, islands, stats.xp, grade, language, subjectCompletedIds, allUnlockedFightIds, boatIsland, inventory, bonusGems, masteryRecords, openIsland, handleModeChange, handleSailIslandChange, handleNearInteractable, handleCollectibleChange, handlePositionUpdate, handleBattleStateChange, handleBattleCompleted]);
+  }), [subject, islands, stats.xp, grade, language, subjectCompletedIds, allUnlockedFightIds, questCompletedByIsland, boatIsland, inventory, bonusGems, masteryRecords, openIsland, openCheckpoint, handleLockedGateHit, handleModeChange, handleSailIslandChange, handleNearInteractable, handleCollectibleChange, handlePositionUpdate, handleBattleStateChange, handleBattleCompleted]);
 
   const playerLevel = computeLevelFromXp(stats.xp);
   const totalGems = inventory.gems;
@@ -1103,11 +1482,11 @@ export default function App() {
                     <div className="overview-profile-meta">
                       <div className="overview-profile-row">
                         <strong>{playerName}</strong>
-                        <span>{t.levelWord} {grade}</span>
+                        <span>{t.levelWord} {playerLevel}</span>
                       </div>
                       <div className="overview-xp-bar">
-                        <i style={{ width: `${Math.min(100, Math.round((stats.xp / 600) * 100))}%` }} />
-                        <span>{stats.xp} / 600 XP</span>
+                        <i style={{ width: `${Math.min(100, Math.round(((stats.xp % 100) / 100) * 100))}%` }} />
+                        <span>{stats.xp % 100} / 100 XP</span>
                       </div>
                     </div>
                   </button>
@@ -1188,6 +1567,7 @@ export default function App() {
                           setStats(initialStats);
                           setInventory(DEFAULT_INVENTORY);
                           setMasteryRecords([]);
+                          setQuestProgressMap({});
                           setCompletedIds([]);
                           setSettingsMenuOpen(false);
                           setToast('Local adventure progress cleared.');
@@ -1371,6 +1751,16 @@ export default function App() {
                   <small>{nearPrompt ? nearPrompt.label : playMode === 'sailing' ? 'Alight' : 'Interact'}</small>
                 </button>
 
+                <button type="button" className="ctrl-action-btn" onClick={() => setShowJournal(true)}>
+                  <span className="ctrl-action-circle"><BookOpen size={22} /></span>
+                  <small>{comebackInfo.available ? 'Gift!' : 'Journal'}</small>
+                </button>
+
+                <button type="button" className="ctrl-action-btn" onClick={() => setShowHiddenGames(true)}>
+                  <span className="ctrl-action-circle"><Sparkles size={22} /></span>
+                  <small>Bonus</small>
+                </button>
+
                 <button type="button" className="ctrl-action-btn" onClick={() => setShowMasteryModal(true)}>
                   <span className="ctrl-action-circle mastery"><BarChart3 size={22} /></span>
                   <small>Mastery</small>
@@ -1416,132 +1806,344 @@ export default function App() {
               <button type="button" className="modal-close lesson-clean-close" onClick={() => setShowLesson(false)} aria-label="Close"><X size={18}/></button>
             </div>
 
-            <div className="lesson-clean-bar">
-              <div className="mode-switch-pills">
-                {(['study', 'practice', 'revision'] as LearningMode[]).map(m => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={`mode-pill ${studyMode === m ? 'active' : ''}`}
-                    onClick={() => setStudyMode(m)}
-                  >
-                    {m === 'study' ? 'Study' : m === 'practice' ? 'Practice' : 'Revision'}
-                  </button>
-                ))}
-              </div>
+            <IslandQuestBar
+              progress={activeQuestProgress}
+              activeCheckpoint={activeCheckpoint}
+              language={language}
+              onSelectCheckpoint={selectCheckpoint}
+            />
 
-              <div className="lesson-clean-tools">
+            {crateReady && activeCheckpoint === 'final-crate' && activeCrateLoot ? (
+              <TreasureCrateCard
+                islandName={selected.name}
+                loot={activeCrateLoot}
+                effortPoints={activeQuestProgress.effortPoints}
+                opened={activeQuestProgress.crateOpened}
+                learnedPoints={
+                  questPack
+                    ? questPack.checkpoints['final-crate']
+                        .slice(0, 3)
+                        .map(item => getActivityText(item, language).explanation)
+                    : [selected.explanation]
+                }
+                nextIslandName={nextIslandOption?.name}
+                language={language}
+                onOpenCrate={() => void handleOpenFinalCrate()}
+                onNextIsland={
+                  nextIslandOption
+                    ? () => {
+                        setShowLesson(false);
+                        triggerFlyTo(nextIslandOption, true);
+                      }
+                    : undefined
+                }
+                onDone={() => setShowLesson(false)}
+              />
+            ) : crateFailedSummary ? (
+              <div className="crate-retry-box">
+                <h3>{language === 'sw' ? 'Karibu Sana!' : 'So Close!'}</h3>
+                <p>
+                  {language === 'sw'
+                    ? `Umepata ${stepCorrectCount}/${activeActivities.length}. Unahitaji 4/5 kufungua sanduku.`
+                    : `You scored ${stepCorrectCount}/${activeActivities.length}. You need 4/5 to open the crate — no rewards lost!`}
+                </p>
+                <div className="crate-revise-list">
+                  <strong>{language === 'sw' ? 'Pitia tena:' : 'Quick things to review:'}</strong>
+                  <ul>
+                    {crateFailedSummary.map(topic => (
+                      <li key={topic}>{topic}</li>
+                    ))}
+                  </ul>
+                </div>
                 <button
                   type="button"
-                  className="lesson-chip-btn"
-                  onClick={() => speak(`${selected.lessonTitle}. ${activeCurriculumQuestion?.questionText ?? selected.lessonIntro}`)}
-                  title="Listen"
-                  aria-label="Listen"
-                >
-                  <Volume2 size={15}/>
-                  <span>Listen</span>
-                </button>
-                <button
-                  type="button"
-                  className="lesson-chip-btn is-kito"
+                  className="primary-button"
                   onClick={() => {
-                    window.speechSynthesis?.cancel();
-                    setShowKitoTutor(true);
+                    setCrateFailedSummary(null);
+                    setCrateRetryRound(r => r + 1);
+                    setMissionStep(0);
+                    setStepCorrectCount(0);
+                    setMissedTopicsThisRun([]);
+                    setAnswer(null);
+                    setHint('');
+                    setWrongAttemptsOnStep(0);
+                    setStepSolved(false);
+                    setShortInput('');
                   }}
                 >
-                  <Mic size={15}/>
-                  <span>{language === 'sw' ? 'Kito' : 'Ask Kito'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="lesson-chip-btn"
-                  disabled={isGeneratingQuestions}
-                  onClick={() => void refreshWithAIQuestions()}
-                  title="New Questions"
-                >
-                  <Sparkles size={15}/>
-                  <span>{isGeneratingQuestions ? '…' : 'New Set'}</span>
+                  <RotateCcw size={16} />
+                  <span>{language === 'sw' ? 'Jaribu Tena na Maswali Mapya' : 'Retry with Fresh Questions'}</span>
                 </button>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="lesson-clean-bar">
+                  <div className="mode-switch-pills">
+                    {(['study', 'practice', 'revision'] as LearningMode[]).map(m => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`mode-pill ${studyMode === m ? 'active' : ''}`}
+                        onClick={() => setStudyMode(m)}
+                      >
+                        {m === 'study' ? 'Study' : m === 'practice' ? 'Practice' : 'Revision'}
+                      </button>
+                    ))}
+                  </div>
 
-            {studyMode === 'study' && selectedLesson && (
-              <div className="lesson-clean-notes">
-                <p><strong>Goal:</strong> {selectedLesson.objective}</p>
-                {activeCurriculumQuestion && (
-                  <p><strong>Summary:</strong> {getQuestionExplanation(activeCurriculumQuestion, language)}</p>
-                )}
-              </div>
-            )}
-
-            <div className="question-card lesson-clean-card">
-              <div className="question-progress lesson-clean-progress">
-                <span>Question {missionStep + 1} of {missionQuestionList.length}</span>
-                <div><i style={{ width: `${((missionStep + 1) / Math.max(1, missionQuestionList.length)) * 100}%` }}/></div>
-                <b>{activeCurriculumQuestion?.difficultyLabel}</b>
-              </div>
-
-              <h3>{activeCurriculumQuestion?.questionText}</h3>
-
-              <div className="answer-list lesson-clean-answers">
-                {activeCurriculumQuestion?.options.map((option, i) => {
-                  const isChosen = answer === i;
-                  const isRight = isChosen && i === activeCurriculumQuestion.correctAnswer;
-                  const isWrong = isChosen && i !== activeCurriculumQuestion.correctAnswer;
-                  return (
+                  <div className="lesson-clean-tools">
                     <button
-                      key={`${activeCurriculumQuestion.questionId}-${i}`}
                       type="button"
-                      className={`answer-option ${isChosen ? 'chosen' : ''} ${isRight ? 'is-right' : ''} ${isWrong ? 'is-wrong' : ''}`}
-                      onClick={() => setAnswer(i)}
+                      className="lesson-chip-btn"
+                      onClick={() => speak(`${selected.lessonTitle}. ${activeActivityText?.prompt ?? selected.lessonIntro}`)}
+                      title="Listen"
+                      aria-label="Listen"
                     >
-                      <span className="answer-letter">{String.fromCharCode(65 + i)}</span>
-                      <span className="answer-text">{option}</span>
-                      {isChosen && <Check size={17} className="answer-check"/>}
+                      <Volume2 size={15}/>
+                      <span>Listen</span>
                     </button>
-                  );
-                })}
-              </div>
-            </div>
+                    <button
+                      type="button"
+                      className="lesson-chip-btn is-kito"
+                      onClick={() => {
+                        window.speechSynthesis?.cancel();
+                        setShowKitoTutor(true);
+                      }}
+                    >
+                      <Mic size={15}/>
+                      <span>{language === 'sw' ? 'Kito' : 'Ask Kito'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="lesson-chip-btn"
+                      disabled={isGeneratingQuestions}
+                      onClick={() => void refreshWithAIQuestions()}
+                      title="New Questions"
+                    >
+                      <Sparkles size={15}/>
+                      <span>{isGeneratingQuestions ? '…' : 'New Set'}</span>
+                    </button>
+                  </div>
+                </div>
 
-            {hint && (
-              <div className="hint-card lesson-clean-hint">
-                <Sparkles size={16}/>
-                <p>{hint}</p>
-              </div>
-            )}
+                {/* Checkpoint-specific visual progress */}
+                {activeCheckpoint === 'trail-gate' && (
+                  <div className="checkpoint-visual-row" aria-label="Lanterns lit">
+                    {activeActivities.map((act, idx) => {
+                      const lit = idx < stepCorrectCount || (idx === missionStep && stepSolved);
+                      return (
+                        <span key={act.id} className={`lantern-pip ${lit ? 'is-lit' : ''}`}>
+                          {lit ? '🏮' : '🕯️'}
+                        </span>
+                      );
+                    })}
+                    <small>{stepCorrectCount}/{activeActivities.length} {language === 'sw' ? 'taa zimewaka' : 'lanterns lit'}</small>
+                  </div>
+                )}
 
-            {answer !== null && answer !== activeCurriculumQuestion?.correctAnswer && (
-              <div className="feedback wrong lesson-clean-feedback">Not quite — tap Hint or try another option.</div>
-            )}
-            {answer === activeCurriculumQuestion?.correctAnswer && (
-              <div className="feedback right lesson-clean-feedback">
-                <Check size={16}/> {activeCurriculumQuestion ? getQuestionExplanation(activeCurriculumQuestion, language) : 'Correct!'}
-              </div>
-            )}
+                {activeCheckpoint === 'puzzle-ruins' && (
+                  <div className="checkpoint-visual-row" aria-label="Path stones repaired">
+                    {activeActivities.map((act, idx) => {
+                      const fixed = idx < stepCorrectCount || (idx === missionStep && stepSolved);
+                      return (
+                        <span key={act.id} className={`stone-pip ${fixed ? 'is-fixed' : ''}`}>
+                          {fixed ? '🧱' : '◻️'}
+                        </span>
+                      );
+                    })}
+                    <small>{stepCorrectCount}/{activeActivities.length} {language === 'sw' ? 'mawe yamerekebishwa' : 'stones repaired'}</small>
+                  </div>
+                )}
 
-            <div className="lesson-actions lesson-clean-actions">
-              <button
-                type="button"
-                className="secondary-button kito-call"
-                onClick={() => {
-                  const nextHint = activeCurriculumQuestion ? getQuestionTutorHint(activeCurriculumQuestion, language, 1) : getOfflineHint(selected, language);
-                  setHint(nextHint);
-                  setKitoAssistToken(v => v + 1);
-                  speak(nextHint);
-                }}
-              >
-                <HelpCircle size={16}/> Hint
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                disabled={answer !== activeCurriculumQuestion?.correctAnswer}
-                onClick={completeMission}
-              >
-                {missionStep < missionQuestionList.length - 1 ? 'Next Question' : 'Complete'} <ChevronRight size={18}/>
-              </button>
-            </div>
+                {activeCheckpoint === 'guardian-bridge' && activeGuardian && (
+                  <div className={`guardian-bridge-bar ${guardianShieldUp ? 'has-shield' : ''}`}>
+                    <span className="guardian-avatar" aria-hidden="true">
+                      {guardianShieldUp ? '🛡️' : activeGuardian.emoji}
+                    </span>
+                    <div className="guardian-hp-wrap">
+                      <div className="guardian-hp-head">
+                        <strong>
+                          {activeGuardian.name}
+                          {guardianShieldUp ? (language === 'sw' ? ' · Ngao!' : ' · Shield Up!') : ''}
+                        </strong>
+                        <span>
+                          {guardianCombo >= 2 && <b className="guardian-combo-pill">🔥 x{guardianCombo}</b>}
+                          {Math.max(0, activeActivities.length - guardianHits)} / {activeActivities.length} HP
+                        </span>
+                      </div>
+                      <div className="guardian-hp-segments" aria-label="Guardian health segments">
+                        {activeActivities.map((act, idx) => {
+                          const broken = idx < guardianHits;
+                          return <i key={act.id} className={broken ? 'is-broken' : ''} />;
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {studyMode === 'study' && selectedLesson && (
+                  <div className="lesson-clean-notes">
+                    <p><strong>Goal:</strong> {selectedLesson.objective}</p>
+                    {activeActivityText && (
+                      <p><strong>Summary:</strong> {activeActivityText.explanation}</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="question-card lesson-clean-card">
+                  <div className="question-progress lesson-clean-progress">
+                    <span>
+                      {language === 'sw' ? 'Swali' : 'Question'} {missionStep + 1} / {activeActivities.length}
+                    </span>
+                    <div><i style={{ width: `${((missionStep + 1) / Math.max(1, activeActivities.length)) * 100}%` }}/></div>
+                    <b>{getAdaptiveBadgeLabel(adaptiveProfile.tier, language === 'sw')}</b>
+                  </div>
+
+                  <h3>{activeActivityText?.prompt}</h3>
+
+                  {activeActivity?.kind === 'order' && activeActivityText?.orderSteps.length ? (
+                    <OrderingPuzzleCard
+                      key={activeActivity.id}
+                      puzzle={{
+                        promptEn: language === 'sw' ? 'Gusa kwa mpangilio sahihi:' : 'Tap steps in order:',
+                        promptSw: 'Gusa kwa mpangilio sahihi:',
+                        steps: activeActivityText.orderSteps,
+                      }}
+                      language={language}
+                      onSolved={markCurrentActivityCorrect}
+                      onEffortAttempt={() => {
+                        setWrongAttemptsOnStep(w => w + 1);
+                        recordEffortAttempt(true);
+                      }}
+                    />
+                  ) : activeActivity?.kind === 'match' && activeActivity.matchPairs ? (
+                    <MatchPairsCard
+                      key={activeActivity.id}
+                      pairs={activeActivity.matchPairs}
+                      language={language}
+                      onComplete={markCurrentActivityCorrect}
+                      onMistake={() => recordEffortAttempt(true)}
+                    />
+                  ) : activeActivity?.kind === 'short-problem' ? (
+                    <div className="short-problem-wrap">
+                      <div className="short-problem-row">
+                        <input
+                          type="text"
+                          value={shortInput}
+                          disabled={stepSolved}
+                          onChange={e => setShortInput(e.target.value)}
+                          placeholder={language === 'sw' ? 'Andika jibu lako…' : 'Type your answer…'}
+                        />
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={stepSolved || !shortInput.trim()}
+                          onClick={handleCheckShortProblem}
+                        >
+                          {language === 'sw' ? 'Hakiki' : 'Check'}
+                        </button>
+                      </div>
+                      <div className="answer-list lesson-clean-answers">
+                        {activeActivityText?.options.map((option, i) => {
+                          const isChosen = answer === i;
+                          const isRight = isChosen && i === activeActivity.correctAnswer;
+                          const isWrong = isChosen && i !== activeActivity.correctAnswer;
+                          return (
+                            <button
+                              key={`${activeActivity.id}-${i}`}
+                              type="button"
+                              disabled={stepSolved}
+                              className={`answer-option ${isChosen ? 'chosen' : ''} ${isRight ? 'is-right' : ''} ${isWrong ? 'is-wrong' : ''}`}
+                              onClick={() => handleSelectOption(i)}
+                            >
+                              <span className="answer-letter">{String.fromCharCode(65 + i)}</span>
+                              <span className="answer-text">{option}</span>
+                              {isChosen && <Check size={17} className="answer-check"/>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="answer-list lesson-clean-answers">
+                      {activeActivityText?.options.map((option, i) => {
+                        const isChosen = answer === i;
+                        const isRight = isChosen && i === activeActivity?.correctAnswer;
+                        const isWrong = isChosen && i !== activeActivity?.correctAnswer;
+                        const revealRight = wrongAttemptsOnStep >= 2 && i === activeActivity?.correctAnswer;
+                        return (
+                          <button
+                            key={`${activeActivity?.id}-${i}`}
+                            type="button"
+                            disabled={stepSolved || wrongAttemptsOnStep >= 2}
+                            className={`answer-option ${isChosen ? 'chosen' : ''} ${isRight || revealRight ? 'is-right' : ''} ${isWrong ? 'is-wrong' : ''}`}
+                            onClick={() => handleSelectOption(i)}
+                          >
+                            <span className="answer-letter">{String.fromCharCode(65 + i)}</span>
+                            <span className="answer-text">{option}</span>
+                            {(isRight || revealRight) && <Check size={17} className="answer-check"/>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {hint && (
+                  <div className="hint-card lesson-clean-hint">
+                    <Sparkles size={16}/>
+                    <p>{hint}</p>
+                  </div>
+                )}
+
+                {!stepSolved && wrongAttemptsOnStep === 1 && (
+                  <div className="feedback wrong lesson-clean-feedback">
+                    {activeCheckpoint === 'guardian-bridge'
+                      ? 'Blocked! Check Kito’s hint and try again — no HP lost!'
+                      : 'Not quite — check Kito’s hint and try again!'}
+                  </div>
+                )}
+                {!stepSolved && wrongAttemptsOnStep >= 2 && activeActivityText && (
+                  <div className="feedback right lesson-clean-feedback">
+                    <Sparkles size={16}/> <span><strong>Answer explained:</strong> {activeActivityText.explanation}</span>
+                  </div>
+                )}
+                {stepSolved && activeActivityText && (
+                  <div className="feedback right lesson-clean-feedback">
+                    <Check size={16}/> {activeActivityText.explanation}
+                  </div>
+                )}
+
+                <div className="lesson-actions lesson-clean-actions">
+                  <button
+                    type="button"
+                    className="secondary-button kito-call"
+                    onClick={() => {
+                      const nextHint = activeActivityText?.hint ?? getOfflineHint(selected, language);
+                      setHint(nextHint);
+                      setKitoAssistToken(v => v + 1);
+                      speak(nextHint);
+                    }}
+                  >
+                    <HelpCircle size={16}/> {language === 'sw' ? 'Muulize Kito' : 'Ask Kito'}
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={!stepSolved && wrongAttemptsOnStep < 2}
+                    onClick={() => void completeMission()}
+                  >
+                    {missionStep < activeActivities.length - 1
+                      ? activeCheckpoint === 'guardian-bridge'
+                        ? 'Next Strike'
+                        : 'Next'
+                      : activeCheckpoint === 'final-crate'
+                        ? 'Open Crate'
+                        : 'Next Checkpoint'} <ChevronRight size={18}/>
+                  </button>
+                </div>
+              </>
+            )}
           </section>
         </div>
       )}
@@ -1606,6 +2208,42 @@ export default function App() {
           onClose={() => setShowRegistration(false)}
         />
       )}
+
+      <DiscoveryJournalModal
+        isOpen={showJournal}
+        subjectId={subject}
+        island={activePlayIsland}
+        language={language}
+        completedCheckpoints={questProgressMap[activePlayIsland.id]?.completedCheckpoints ?? []}
+        crateOpened={Boolean(questProgressMap[activePlayIsland.id]?.crateOpened)}
+        comeback={comebackInfo}
+        onClose={() => setShowJournal(false)}
+        onClaimRevisionGems={(gems, message) => {
+          setInventory(prev => {
+            const next = { ...prev, gems: prev.gems + gems };
+            void saveInventory(next);
+            return next;
+          });
+          setToast(message);
+        }}
+      />
+
+      <HiddenIslandGameModal
+        isOpen={showHiddenGames}
+        subjectId={subject}
+        language={language}
+        wordUnlocked={(questProgressMap[activePlayIsland.id]?.completedCheckpoints ?? []).includes('trail-gate')}
+        memoryUnlocked={(questProgressMap[activePlayIsland.id]?.completedCheckpoints ?? []).includes('puzzle-ruins')}
+        onClose={() => setShowHiddenGames(false)}
+        onEarnGems={(gems, message) => {
+          setInventory(prev => {
+            const next = { ...prev, gems: prev.gems + gems };
+            void saveInventory(next);
+            return next;
+          });
+          setToast(message);
+        }}
+      />
 
       <KitoTutorModal
         isOpen={showKitoTutor}

@@ -1,0 +1,648 @@
+import type { CurriculumQuestion, Language, QuestCheckpointId, SubjectId } from '../types';
+
+export type QuestActivityKind = 'mcq' | 'order' | 'match' | 'short-problem';
+
+export interface QuestMatchPair {
+  left: string;
+  leftSw: string;
+  right: string;
+  rightSw: string;
+}
+
+export interface QuestActivityItem {
+  id: string;
+  checkpointId: QuestCheckpointId;
+  kind: QuestActivityKind;
+  objectiveId: string;
+  topic: string;
+  topicSw: string;
+  prompt: string;
+  promptSw: string;
+  hint: string;
+  hintSw: string;
+  explanation: string;
+  explanationSw: string;
+  options?: string[];
+  optionsSw?: string[];
+  correctAnswer?: number;
+  orderSteps?: string[];
+  orderStepsSw?: string[];
+  matchPairs?: QuestMatchPair[];
+  /** Accepted keywords/phrases (lowercase) for short-problem answers, plus optional MCQ fallback */
+  acceptedAnswers?: string[];
+  reviewStatus: 'authored' | 'draft-kicd-review';
+}
+
+export interface DiscoveryHarbourQuestPack {
+  subjectId: SubjectId;
+  islandId: string;
+  reviewNote: string;
+  checkpoints: Record<QuestCheckpointId, QuestActivityItem[]>;
+  retryPool: QuestActivityItem[];
+}
+
+/**
+ * Discovery Harbour (Integrated Science — Simple Electrical Circuits & Energy)
+ * Draft content marked `draft-kicd-review` for teacher review against the KICD Grade 7–9 curriculum.
+ */
+export const DISCOVERY_HARBOUR_QUEST: DiscoveryHarbourQuestPack = {
+  subjectId: 'science',
+  islandId: 'harbour',
+  reviewNote: 'Draft items tagged draft-kicd-review should be reviewed by a teacher against KICD Grade 7–9 Integrated Science strands.',
+  checkpoints: {
+    'trail-gate': [
+      {
+        id: 'dh-tg-1',
+        checkpointId: 'trail-gate',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-loop',
+        topic: 'Closed Circuit Loop',
+        topicSw: 'Mduara Uliofungwa',
+        prompt: 'Which set of components makes a simple complete circuit?',
+        promptSw: 'Ni vitu gani vinavyohitajika kutengeneza sakiti rahisi kamili?',
+        options: [
+          'A battery, wires, and a bulb connected in a closed loop',
+          'A bulb and one loose wire',
+          'A battery placed next to a bulb',
+        ],
+        optionsSw: [
+          'Betri, waya, na balbu zilizounganishwa kwa mduara uliofungwa',
+          'Balbu na waya moja iliyoachwa wazi',
+          'Betri iliyowekwa kando ya balbu',
+        ],
+        correctAnswer: 0,
+        hint: 'Check if electricity can travel from the battery, through the bulb, and back to the battery.',
+        hintSw: 'Angalia kama umeme unaweza kutoka kwenye betri, kupitia balbu, na kurudi kwenye betri.',
+        explanation: 'A complete circuit needs a source (battery), conducting wires, and a load (bulb) in a closed loop.',
+        explanationSw: 'Sakiti kamili inahitaji chanzo (betri), waya za kupitisha umeme, na balbu katika mduara uliofungwa.',
+        reviewStatus: 'authored',
+      },
+      {
+        id: 'dh-tg-2',
+        checkpointId: 'trail-gate',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-source',
+        topic: 'Energy Source',
+        topicSw: 'Chanzo cha Nishati',
+        prompt: 'What gives a simple flashlight circuit its electrical energy?',
+        promptSw: 'Ni kitu gani kinachotoa nishati ya umeme kwenye tochi rahisi?',
+        options: ['The battery (cell)', 'The glass cover', 'The plastic handle'],
+        optionsSw: ['Betri (seli)', 'Kifuniko cha kioo', 'Mpini wa plastiki'],
+        correctAnswer: 0,
+        hint: 'Look for the part that pushes electric current around the wires.',
+        hintSw: 'Tafuta sehemu inayosukuma umeme kupitia waya.',
+        explanation: 'A battery stores chemical energy and converts it into electrical energy to power the circuit.',
+        explanationSw: 'Betri huhifadhi nishati ya kemikali na kuibadilisha kuwa nishati ya umeme.',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-tg-3',
+        checkpointId: 'trail-gate',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-conductor',
+        topic: 'Conductors',
+        topicSw: 'Vipitishi vya Umeme',
+        prompt: 'Which material allows electricity to pass through it easily?',
+        promptSw: 'Ni nyenzo ipi inayoruhusu umeme kupita kwa urahisi?',
+        options: ['Copper wire', 'Dry rubber band', 'Wooden ruler'],
+        optionsSw: ['Waya wa shaba', 'Mpira mkavu', 'Rula ya mbao'],
+        correctAnswer: 0,
+        hint: 'Think about what is inside electrical cables at home.',
+        hintSw: 'Fikiria kile kilichomo ndani ya nyaya za umeme nyumbani.',
+        explanation: 'Copper is a metal and a good conductor, so electric current flows easily through it.',
+        explanationSw: 'Shaba ni metali na kipitishi kizuri cha umeme, hivyo umeme hupita kwa urahisi.',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-tg-4',
+        checkpointId: 'trail-gate',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-switch',
+        topic: 'Switches',
+        topicSw: 'Swichi',
+        prompt: 'What happens to a bulb when you turn the switch OFF (open it)?',
+        promptSw: 'Ni nini hutokea kwa balbu ukizima swichi (kuifungua)?',
+        options: [
+          'The path breaks and the bulb turns off',
+          'The bulb gets twice as bright',
+          'The wires turn into plastic',
+        ],
+        optionsSw: [
+          'Njia inakatika na balbu inazima',
+          'Balbu inang’aa mara mbili zaidi',
+          'Waya zinageuka kuwa plastiki',
+        ],
+        correctAnswer: 0,
+        hint: 'An open switch creates a gap in the loop.',
+        hintSw: 'Swichi iliyofunguliwa hutengeneza pengo kwenye mduara.',
+        explanation: 'Opening a switch breaks the closed loop so electric current stops flowing.',
+        explanationSw: 'Kufungua swichi hukata mduara uliofungwa na kusimamisha mtiririko wa umeme.',
+        reviewStatus: 'draft-kicd-review',
+      },
+    ],
+    'puzzle-ruins': [
+      {
+        id: 'dh-pr-1',
+        checkpointId: 'puzzle-ruins',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-insulator',
+        topic: 'Conductors & Insulators',
+        topicSw: 'Vipitishi na Vihami',
+        prompt: 'Why does replacing a metal wire with dry cotton string stop the lighthouse bulb from lighting?',
+        promptSw: 'Kwa nini kubadilisha waya wa metali kwa uzi wa pamba kavu kunafanya balbu ya mnara izime?',
+        options: [
+          'Dry cotton is an insulator and blocks current flow',
+          'Cotton turns electricity into sound',
+          'Bulbs only glow near water',
+        ],
+        optionsSw: [
+          'Pamba kavu ni kihami na huzuia mtiririko wa umeme',
+          'Pamba hugeuza umeme kuwa sauti',
+          'Balbu huwaka karibu na maji pekee',
+        ],
+        correctAnswer: 0,
+        hint: 'Compare materials that let current flow with materials that block it.',
+        hintSw: 'Linganisha nyenzo zinazopitisha umeme na zinazouzuia.',
+        explanation: 'Dry cotton is an insulator, so it breaks the conducting path around the circuit.',
+        explanationSw: 'Pamba kavu ni kihami, hivyo inakata njia ya umeme kwenye sakiti.',
+        reviewStatus: 'authored',
+      },
+      {
+        id: 'dh-pr-2',
+        checkpointId: 'puzzle-ruins',
+        kind: 'order',
+        objectiveId: 'obj-sci-harbour-order',
+        topic: 'Building a Safe Circuit',
+        topicSw: 'Kujenga Sakiti Salama',
+        prompt: 'Tap the steps in order to test a harbour lantern safely:',
+        promptSw: 'Gusa hatua kwa mpangilio sahihi ili kupima taa ya bandari kwa usalama:',
+        orderSteps: [
+          'Check the battery is healthy',
+          'Connect bare copper wire ends to the bulb',
+          'Close the switch to complete the loop',
+          'Observe whether the bulb lights up',
+        ],
+        orderStepsSw: [
+          'Hakikisha betri iko salama',
+          'Unganisha ncha za shaba wazi kwenye balbu',
+          'Funga swichi kukamilisha mduara',
+          'Angalia kama balbu imewaka',
+        ],
+        hint: 'Start by checking your energy source and end by observing the result.',
+        hintSw: 'Anza kwa kuangalia chanzo cha nishati na umalize kwa kutazama matokeo.',
+        explanation: 'Checking the source, making firm metal contacts, closing the switch, and observing lets you test a circuit safely.',
+        explanationSw: 'Kukagua chanzo, kuunganisha metali vizuri, kufunga swichi na kutazama kunakusaidia kupima sakiti kwa usalama.',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-pr-3',
+        checkpointId: 'puzzle-ruins',
+        kind: 'match',
+        objectiveId: 'obj-sci-harbour-match',
+        topic: 'Circuit Parts Match',
+        topicSw: 'Linganisha Sehemu za Sakiti',
+        prompt: 'Match each part to its job in a simple circuit:',
+        promptSw: 'Linganisha kila sehemu na kazi yake kwenye sakiti rahisi:',
+        matchPairs: [
+          { left: 'Battery', leftSw: 'Betri', right: 'Provides energy', rightSw: 'Hutoa nishati' },
+          { left: 'Copper wire', leftSw: 'Waya wa shaba', right: 'Carries current', rightSw: 'Hupitisha umeme' },
+          { left: 'Switch', leftSw: 'Swichi', right: 'Opens or closes loop', rightSw: 'Hufungua au kufunga njia' },
+          { left: 'Bulb', leftSw: 'Balbu', right: 'Gives light', rightSw: 'Hutoa mwanga' },
+        ],
+        hint: 'Match the energy source first, then the pathway, control, and light.',
+        hintSw: 'Linganisha chanzo cha nishati kwanza, kisha njia, kidhibiti, na mwanga.',
+        explanation: 'Every circuit part has a clear role: source (battery), path (wire), control (switch), and load (bulb).',
+        explanationSw: 'Kila sehemu ina kazi yake: chanzo (betri), njia (waya), kidhibiti (swichi), na mzigo (balbu).',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-pr-4',
+        checkpointId: 'puzzle-ruins',
+        kind: 'short-problem',
+        objectiveId: 'obj-sci-harbour-safety',
+        topic: 'Insulator for Safety',
+        topicSw: 'Kihami cha Usalama',
+        prompt: 'Wire handles and outer covers are coated with a material that stops electricity from shocking us. What is that type of material called?',
+        promptSw: 'Vifuniko vya nje vya waya vimepakwa nyenzo inayozuia umeme kutupiga shoti. Nyenzo hiyo huitwaje?',
+        acceptedAnswers: ['insulator', 'insulators', 'plastic', 'rubber', 'kihami', 'vihami'],
+        options: ['Insulator', 'Conductor', 'Magnet'],
+        optionsSw: ['Kihami', 'Kipitishi', 'Sumaku'],
+        correctAnswer: 0,
+        hint: 'It is the opposite of a conductor — it starts with “I” in English (“K” in Kiswahili).',
+        hintSw: 'Ni kinyume cha kipitishi.',
+        explanation: 'Insulators (such as plastic or rubber) block electric current and keep people safe from shocks.',
+        explanationSw: 'Vihami (kama plastiki au mpira) huzuia umeme na kutulinda dhidi ya shoti.',
+        reviewStatus: 'draft-kicd-review',
+      },
+    ],
+    'guardian-bridge': [
+      {
+        id: 'dh-gb-1',
+        checkpointId: 'guardian-bridge',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-fault',
+        topic: 'Fixing Wire Contact',
+        topicSw: 'Kurekebisha Muunganisho wa Waya',
+        prompt: 'A student builds a circuit with a good battery and bulb, but one clip grips plastic insulation instead of bare copper. What should they do?',
+        promptSw: 'Mwanafunzi ametengeneza sakiti yenye betri na balbu nzuri, lakini klipu moja inashika plastiki badala ya shaba wazi. Afanye nini?',
+        options: [
+          'Clamp the metal clip directly onto bare copper wire',
+          'Wrap more plastic around the clip',
+          'Turn the bulb upside down without changing the wire',
+        ],
+        optionsSw: [
+          'Bana klipu ya chuma moja kwa moja kwenye shaba wazi',
+          'Funga plastiki zaidi kwenye klipu',
+          'Geuza balbu juu chini bila kubadili waya',
+        ],
+        correctAnswer: 0,
+        hint: 'Metal must touch metal for current to pass.',
+        hintSw: 'Metali lazima iguse metali ili umeme upite.',
+        explanation: 'Plastic blocks current; clamping onto bare copper completes the closed loop.',
+        explanationSw: 'Plastiki huzuia umeme; kubana shaba wazi kunakamilisha mduara.',
+        reviewStatus: 'authored',
+      },
+      {
+        id: 'dh-gb-2',
+        checkpointId: 'guardian-bridge',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-polarity',
+        topic: 'Battery Orientation',
+        topicSw: 'Mpangilio wa Betri',
+        prompt: 'Two batteries are placed in a torch holder facing + to + (same way against each other), and the bulb stays off. How do you fix it?',
+        promptSw: 'Betri mbili zimewekwa + kwa + kwenye tochi na balbu haiwaki. Urekebisheje?',
+        options: [
+          'Flip one battery so they connect head-to-tail (+ to -)',
+          'Remove the bulb from the holder',
+          'Tape both switches closed with paper',
+        ],
+        optionsSw: [
+          'Geuza betri moja ziunganishwe + kwa -',
+          'Ondoa balbu kwenye kishikilia',
+          'Funga swichi zote kwa karatasi',
+        ],
+        correctAnswer: 0,
+        hint: 'Batteries in series need opposite terminals touching.',
+        hintSw: 'Betri zikiwa mfululizo zinahitaji ncha tofauti kugusana.',
+        explanation: 'Connecting + to - lets the voltages add together to push current through the bulb.',
+        explanationSw: 'Kuunganisha + kwa - kunafanya nguvu ya betri kuungana na kusukuma umeme.',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-gb-3',
+        checkpointId: 'guardian-bridge',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-safety-water',
+        topic: 'Electrical Safety',
+        topicSw: 'Usalama wa Umeme',
+        prompt: 'Why should you NEVER touch a plugged-in socket or switch with wet hands?',
+        promptSw: 'Kwa nini HUPASWI kugusa soketi au swichi ya umeme ukiwa na mikono yenye maji?',
+        options: [
+          'Water with minerals conducts electricity and can cause a dangerous shock',
+          'Water cools the plastic and stops the house lights',
+          'Wet hands make batteries charge too fast',
+        ],
+        optionsSw: [
+          'Maji yenye madini hupitisha umeme na yanaweza kusababisha shoti hatari',
+          'Maji hupoza plastiki na kuzima taa',
+          'Mikono yenye maji huchaji betri haraka mno',
+        ],
+        correctAnswer: 0,
+        hint: 'Think about whether tap water lets electricity pass through your skin.',
+        hintSw: 'Fikiria kama maji ya bomba hupitisha umeme mwilini.',
+        explanation: 'Tap water conducts electricity, increasing the risk of severe electric shock.',
+        explanationSw: 'Maji ya bomba hupitisha umeme, hivyo yanaongeza hatari ya kupigwa shoti.',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-gb-4',
+        checkpointId: 'guardian-bridge',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-loose',
+        topic: 'Flickering Bulb',
+        topicSw: 'Balbu Inayopepea',
+        prompt: 'A boat lantern keeps flickering whenever the boat rocks. What is the MOST likely cause?',
+        promptSw: 'Taa ya mashua inapepea kila mashua inapotikisika. Sababu kuu ni ipi?',
+        options: [
+          'A loose wire connection breaking and reconnecting the loop',
+          'The ocean wind changing the colour of the glass',
+          'Copper turning into wood when it moves',
+        ],
+        optionsSw: [
+          'Waya uliolegea unaokata na kuunganisha mduara',
+          'Upepo wa bahari kubadilisha rangi ya kioo',
+          'Shaba kugeuka kuwa mbao ikitikisika',
+        ],
+        correctAnswer: 0,
+        hint: 'What happens to a moving gap inside the circuit?',
+        hintSw: 'Nini hutokea pengo likifunguka na kufunga?',
+        explanation: 'Tightening loose metal contacts stops the loop from breaking when the boat moves.',
+        explanationSw: 'Kukaza miunganisho ya chuma kunazuia sakiti kukatika mashua ikitikisika.',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-gb-5',
+        checkpointId: 'guardian-bridge',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-energy-change',
+        topic: 'Energy Transformation',
+        topicSw: 'Mabadiliko ya Nishati',
+        prompt: 'When a working harbour lamp glows, electrical energy changes mainly into what?',
+        promptSw: 'Taa ya bandari ikiwaka, nishati ya umeme hubadilika hasa kuwa nini?',
+        options: ['Light and some heat energy', 'Magnetic rocks', 'Sound and wind'],
+        optionsSw: ['Mwanga na joto kidogo', 'Mawe ya sumaku', 'Sauti na upepo'],
+        correctAnswer: 0,
+        hint: 'Feel near a glowing bulb and look at what it produces.',
+        hintSw: 'Hisi karibu na balbu inayowaka na uangalie inachotoa.',
+        explanation: 'A glowing bulb transforms electrical energy into light energy and some heat energy.',
+        explanationSw: 'Balbu inayowaka hubadilisha umeme kuwa mwanga na joto kidogo.',
+        reviewStatus: 'draft-kicd-review',
+      },
+    ],
+    'final-crate': [
+      {
+        id: 'dh-fc-1',
+        checkpointId: 'final-crate',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-loop',
+        topic: 'Troubleshooting Beacon',
+        topicSw: 'Kurekebisha Taa ya Mnara',
+        prompt: 'Two cells are in the lighthouse holder, the switch is closed, and the bulb stays dim and flickers. Which two-step plan fixes it?',
+        promptSw: 'Betri mbili ziko kwenye kishikilia, swichi imefungwa, lakini balbu inawaka hafifu na kupepea. Hatua zipi mbili zitarekebisha?',
+        options: [
+          'Check cells align + to - and tighten all metal-to-metal contacts',
+          'Remove one wire and test a plastic rod',
+          'Replace the switch with cardboard',
+        ],
+        optionsSw: [
+          'Hakikisha betri ziko + kwa - na kaza miunganisho yote ya chuma',
+          'Ondoa waya mmoja na ujaribu fimbo ya plastiki',
+          'Badilisha swichi kwa kadibodi',
+        ],
+        correctAnswer: 0,
+        hint: 'Think about BOTH cell direction and firm metal contact.',
+        hintSw: 'Fikiria mpangilio wa betri na kukaza miunganisho ya chuma.',
+        explanation: 'Aligning cells (+ to -) and tightening metal contacts ensures steady current flow.',
+        explanationSw: 'Kupanga betri (+ kwa -) na kukaza miunganisho huleta umeme thabiti.',
+        reviewStatus: 'authored',
+      },
+      {
+        id: 'dh-fc-2',
+        checkpointId: 'final-crate',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-conductor',
+        topic: 'Testing Unknown Material',
+        topicSw: 'Kupima Nyenzo Isiyojulikana',
+        prompt: 'You place an iron nail across a gap in a circuit and the bulb lights up. What does that prove?',
+        promptSw: 'Ukiweka msumari wa chuma kwenye pengo la sakiti na balbu ikawaka, hilo linathibitisha nini?',
+        options: [
+          'The iron nail is a conductor of electricity',
+          'The iron nail is an insulator',
+          'The battery is empty',
+        ],
+        optionsSw: [
+          'Msumari wa chuma ni kipitishi cha umeme',
+          'Msumari wa chuma ni kihami',
+          'Betri imeisha',
+        ],
+        correctAnswer: 0,
+        hint: 'The bulb lit up, so current passed through the nail.',
+        hintSw: 'Balbu iliwaka, hivyo umeme ulipita kwenye msumari.',
+        explanation: 'Iron is a metal conductor that completed the closed loop.',
+        explanationSw: 'Chuma ni kipitishi cha umeme kilichokamilisha mduara.',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-fc-3',
+        checkpointId: 'final-crate',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-switch',
+        topic: 'Circuit Control',
+        topicSw: 'Udhibiti wa Sakiti',
+        prompt: 'Why is a switch built with a plastic button on the outside and metal inside?',
+        promptSw: 'Kwa nini swichi ina kitufe cha plastiki nje na metali ndani?',
+        options: [
+          'Metal conducts current inside while plastic protects your hand outside',
+          'Plastic conducts electricity faster than metal',
+          'To make the switch heavier',
+        ],
+        optionsSw: [
+          'Metali hupitisha umeme ndani ilhali plastiki inamlinda mtu nje',
+          'Plastiki hupitisha umeme haraka kuliko metali',
+          'Ili kufanya swichi iwe nzito',
+        ],
+        correctAnswer: 0,
+        hint: 'One material carries current; the other keeps you safe.',
+        hintSw: 'Nyenzo moja hupitisha umeme; nyingine inakulinda.',
+        explanation: 'Combining a conductor inside and an insulator outside gives safe control of a circuit.',
+        explanationSw: 'Kuchanganya kipitishi ndani na kihami nje kunatoa usalama unapotumia swichi.',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-fc-4',
+        checkpointId: 'final-crate',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-fault',
+        topic: 'One Dead Bulb Check',
+        topicSw: 'Kukagua Balbu Iliyoharibika',
+        prompt: 'All wires are tight and the battery is fresh, yet the single bulb stays off. What is the BEST next check?',
+        promptSw: 'Waya zote zimekaza na betri ni mpya, lakini balbu haiwaki. Ukaguzi bora unaofuata ni upi?',
+        options: [
+          'Test the bulb with a known working circuit to see if its filament is broken',
+          'Add dry cotton around the battery',
+          'Submerge the wires in salty water',
+        ],
+        optionsSw: [
+          'Jaribu balbu kwenye sakiti nyingine inayofanya kazi kuona kama imekatika',
+          'Ongeza pamba kavu kwenye betri',
+          'Tumbukiza waya kwenye maji ya chumvi',
+        ],
+        correctAnswer: 0,
+        hint: 'If the source and wires are good, check the load.',
+        hintSw: 'Ikiwa betri na waya ziko sawa, kagua balbu.',
+        explanation: 'Testing the bulb separately shows whether the filament inside the bulb has blown.',
+        explanationSw: 'Kujaribu balbu kwingine huonyesha kama uzi wake wa ndani umekatika.',
+        reviewStatus: 'draft-kicd-review',
+      },
+      {
+        id: 'dh-fc-5',
+        checkpointId: 'final-crate',
+        kind: 'mcq',
+        objectiveId: 'obj-sci-harbour-energy-change',
+        topic: 'Solar Lantern in Kenya',
+        topicSw: 'Taa ya Sola Nchini Kenya',
+        prompt: 'A coastal Kenyan school uses a solar lantern. Which energy path powers it at night?',
+        promptSw: 'Shule ya pwani nchini Kenya hutumia taa ya sola. Nishati inabadilikaje hadi iwake usiku?',
+        options: [
+          'Sunlight → battery storage → electrical energy → light',
+          'Wind → plastic → darkness',
+          'Sound → wood → light',
+        ],
+        optionsSw: [
+          'Mwanga wa jua → hifadhi ya betri → umeme → mwanga',
+          'Upepo → plastiki → giza',
+          'Sauti → mbao → mwanga',
+        ],
+        correctAnswer: 0,
+        hint: 'Follow the energy from daytime sun into the battery and out as light.',
+        hintSw: 'Fuata nishati kutoka jua hadi betri kisha mwanga.',
+        explanation: 'Solar panels charge a battery during the day, which drives current through the bulb at night.',
+        explanationSw: 'Paneli ya sola huchaji betri mchana, kisha betri huwasha taa usiku.',
+        reviewStatus: 'draft-kicd-review',
+      },
+    ],
+  },
+  retryPool: [
+    {
+      id: 'dh-retry-1',
+      checkpointId: 'final-crate',
+      kind: 'mcq',
+      objectiveId: 'obj-sci-harbour-loop',
+      topic: 'Closed Loop Check',
+      topicSw: 'Ukaguzi wa Mduara',
+      prompt: 'If one wire is disconnected from the battery, why does the bulb immediately go dark?',
+      promptSw: 'Waya mmoja ukichomolewa kwenye betri, kwa nini balbu huzima mara moja?',
+      options: [
+        'The closed loop is broken so current cannot complete the path',
+        'The bulb runs out of glass',
+        'The battery disappears',
+      ],
+      optionsSw: [
+        'Mduara uliofungwa umekatika hivyo umeme hauwezi kupita',
+        'Balbu imeishiwa kioo',
+        'Betri imepotea',
+      ],
+      correctAnswer: 0,
+      hint: 'Current needs an unbroken path back to the battery.',
+      hintSw: 'Umeme unahitaji njia isiyokatika kurudi kwenye betri.',
+      explanation: 'Electric current only flows continuously around a closed, unbroken circuit.',
+      explanationSw: 'Umeme hutiririka tu kwenye sakiti iliyofungwa na isiyokatika.',
+      reviewStatus: 'draft-kicd-review',
+    },
+    {
+      id: 'dh-retry-2',
+      checkpointId: 'final-crate',
+      kind: 'mcq',
+      objectiveId: 'obj-sci-harbour-conductor',
+      topic: 'Everyday Conductors',
+      topicSw: 'Vipitishi vya Kila Siku',
+      prompt: 'Which object from a kitchen would BEST replace a missing short piece of wire in a science test?',
+      promptSw: 'Ni kifaa kipi cha jikoni kinachofaa zaidi kuchukua nafasi ya kipande kifupi cha waya kwenye jaribio?',
+      options: ['A metal spoon', 'A wooden spoon', 'A dry paper towel'],
+      optionsSw: ['Kijiko cha chuma', 'Mwiko wa mbao', 'Karatasi kavu'],
+      correctAnswer: 0,
+      hint: 'Pick the one made of metal.',
+      hintSw: 'Chagua kilichotengenezwa kwa metali.',
+      explanation: 'A metal spoon conducts electricity because metals allow electric charges to move freely.',
+      explanationSw: 'Kijiko cha chuma hupitisha umeme kwa sababu metali huruhusu chaji kusogea.',
+      reviewStatus: 'draft-kicd-review',
+    },
+    {
+      id: 'dh-retry-3',
+      checkpointId: 'final-crate',
+      kind: 'mcq',
+      objectiveId: 'obj-sci-harbour-safety-water',
+      topic: 'Dry Hands Safety',
+      topicSw: 'Usalama wa Mikono Mikavu',
+      prompt: 'Before plugging in a radio after washing your hands, what should you do first?',
+      promptSw: 'Kabla ya kuchomeka redio baada ya kunawa mikono, ufanye nini kwanza?',
+      options: [
+        'Dry your hands completely with a towel',
+        'Splash more water on the plug',
+        'Touch the metal prongs directly',
+      ],
+      optionsSw: [
+        'Kausha mikono yako kabisa kwa taulo',
+        'Mwagia maji zaidi kwenye plagi',
+        'Gusa ncha za chuma moja kwa moja',
+      ],
+      correctAnswer: 0,
+      hint: 'Keep water away from electrical outlets.',
+      hintSw: 'Weka maji mbali na soketi za umeme.',
+      explanation: 'Dry hands greatly reduce the chance of electric current passing through your body.',
+      explanationSw: 'Mikono mikavu hupunguza sana hatari ya kupigwa shoti ya umeme.',
+      reviewStatus: 'draft-kicd-review',
+    },
+    {
+      id: 'dh-retry-4',
+      checkpointId: 'final-crate',
+      kind: 'mcq',
+      objectiveId: 'obj-sci-harbour-polarity',
+      topic: 'Two-Cell Torch',
+      topicSw: 'Tochi ya Betri Mbili',
+      prompt: 'To make a torch brighter with two cells, how must the terminals line up?',
+      promptSw: 'Ili tochi iwake kwa mwanga mkali kwa betri mbili, ncha zake ziunganishweje?',
+      options: ['Positive (+) touching negative (-)', 'Positive (+) touching positive (+)', 'Negative (-) touching negative (-)'],
+      optionsSw: ['Chanya (+) kugusa hasi (-)', 'Chanya (+) kugusa chanya (+)', 'Hasi (-) kugusa hasi (-)'],
+      correctAnswer: 0,
+      hint: 'Opposite signs attract and add their push.',
+      hintSw: 'Alama tofauti zinaunganisha nguvu yake.',
+      explanation: 'Head-to-tail (+ to -) alignment adds both cells’ voltages together.',
+      explanationSw: 'Mpangilio wa + kwa - unaunganisha nguvu ya betri zote mbili.',
+      reviewStatus: 'draft-kicd-review',
+    },
+  ],
+};
+
+/**
+ * Converts a generic CurriculumQuestion pool into QuestActivityItems for any island
+ * that doesn't yet have a full bespoke quest pack like Discovery Harbour.
+ */
+export function buildQuestPackFromPool(
+  subjectId: SubjectId,
+  islandId: string,
+  pool: CurriculumQuestion[]
+): DiscoveryHarbourQuestPack | null {
+  if (islandId === 'harbour' && subjectId === 'science') {
+    return DISCOVERY_HARBOUR_QUEST;
+  }
+  if (pool.length === 0) return null;
+
+  const toItem = (q: CurriculumQuestion, cp: QuestCheckpointId, suffix: string): QuestActivityItem => ({
+    id: `${q.questionId}-${cp}-${suffix}`,
+    checkpointId: cp,
+    kind: 'mcq',
+    objectiveId: q.objectiveId,
+    topic: q.topic,
+    topicSw: q.topic,
+    prompt: q.questionText,
+    promptSw: q.questionText,
+    hint: q.hint,
+    hintSw: q.hintSw ?? q.hint,
+    explanation: q.explanation,
+    explanationSw: q.explanationSw ?? q.explanation,
+    options: q.options,
+    optionsSw: q.options,
+    correctAnswer: q.correctAnswer,
+    reviewStatus: 'authored',
+  });
+
+  const sorted = [...pool].sort((a, b) => a.difficulty - b.difficulty);
+  const pick = (arr: CurriculumQuestion[], count: number, cp: QuestCheckpointId) =>
+    Array.from({ length: count }, (_, i) => toItem(arr[i % arr.length], cp, String(i)));
+
+  return {
+    subjectId,
+    islandId,
+    reviewNote: 'Auto-mapped from existing curriculum bank. Add custom ordering/matching items to expand.',
+    checkpoints: {
+      'trail-gate': pick(sorted, 4, 'trail-gate'),
+      'puzzle-ruins': pick([...sorted].reverse(), 4, 'puzzle-ruins'),
+      'guardian-bridge': pick([...sorted].reverse(), 5, 'guardian-bridge'),
+      'final-crate': pick(sorted, 5, 'final-crate'),
+    },
+    retryPool: pick(sorted, 4, 'final-crate'),
+  };
+}
+
+export function getActivityText(item: QuestActivityItem, lang: Language) {
+  const sw = lang === 'sw';
+  return {
+    topic: sw ? item.topicSw : item.topic,
+    prompt: sw ? item.promptSw : item.prompt,
+    hint: sw ? item.hintSw : item.hint,
+    explanation: sw ? item.explanationSw : item.explanation,
+    options: sw && item.optionsSw ? item.optionsSw : item.options ?? [],
+    orderSteps: sw && item.orderStepsSw ? item.orderStepsSw : item.orderSteps ?? [],
+  };
+}
