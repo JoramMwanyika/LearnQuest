@@ -1722,9 +1722,10 @@ export default function App() {
                   triggerAction('kito');
                   setShowKitoTutor(true);
                 }}
+                aria-label={language === 'sw' ? 'Ongea na Kito' : 'Talk with Kito'}
               >
                 <span className="kito-pill-owl">🦉</span>
-                <span>{language === 'sw' ? 'Ongea na Kito' : 'Talk with Kito'}</span>
+                <span>{isPhoneLayout ? 'Kito' : language === 'sw' ? 'Ongea na Kito' : 'Talk with Kito'}</span>
               </button>
 
               <div className="action-cluster">
