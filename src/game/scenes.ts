@@ -4,6 +4,7 @@ import type { RewardGrantOutput } from './combat/RewardSystem';
 import { createBossForIsland } from './combat/BossController';
 import { getEnemyRosterForIsland } from './combat/EnemyCombat';
 import { EnemyEntity } from './entities/Enemy';
+import { getUniqueExtensionTheme, type ExtensionSceneryKind } from './extensionThemes';
 
 export interface InteractPrompt {
   kind: 'dock' | 'npc' | 'chest' | 'boat' | 'enemy' | 'boss';
@@ -1990,61 +1991,167 @@ export class IslandExploreScene extends Phaser.Scene {
     }
   }
 
+  private drawExtensionScenery(
+    g: Phaser.GameObjects.Graphics,
+    kind: ExtensionSceneryKind,
+    tx: number,
+    gy: number,
+    idx: number
+  ) {
+    if (kind === 'palm') {
+      g.fillStyle(0x8c5124, 1);
+      g.fillRoundedRect(tx - 6, gy - 88, 12, 88, 5);
+      g.fillStyle(0x2ea84e, 1);
+      g.fillEllipse(tx - 24, gy - 88, 52, 16);
+      g.fillEllipse(tx + 24, gy - 88, 52, 16);
+      g.fillEllipse(tx, gy - 98, 44, 18);
+    } else if (kind === 'baobab') {
+      g.fillStyle(0x7c5132, 1);
+      g.fillRoundedRect(tx - 16, gy - 82, 32, 82, 8);
+      g.fillStyle(0x3a9d46, 1);
+      g.fillEllipse(tx, gy - 98, 96, 40);
+      g.fillStyle(0x6bd06c, 0.75);
+      g.fillEllipse(tx - 16, gy - 104, 52, 20);
+    } else if (kind === 'crystal') {
+      g.fillStyle(idx % 2 === 0 ? 0x38bdf8 : 0xc084fc, 0.9);
+      g.fillTriangle(tx - 16, gy, tx - 2, gy - 86, tx + 12, gy);
+      g.fillStyle(0xe0f2fe, 0.72);
+      g.fillTriangle(tx + 4, gy, tx + 18, gy - 58, tx + 30, gy);
+    } else if (kind === 'pillar') {
+      g.fillStyle(0xd6c7aa, 1);
+      g.fillRect(tx - 14, gy - 88, 28, 88);
+      g.fillStyle(0xb5a17e, 1);
+      g.fillRoundedRect(tx - 20, gy - 98, 40, 14, 4);
+      g.fillRoundedRect(tx - 20, gy - 12, 40, 12, 3);
+    } else if (kind === 'bamboo') {
+      g.fillStyle(0x65a30d, 1);
+      g.fillRect(tx - 10, gy - 92, 6, 92);
+      g.fillRect(tx + 2, gy - 78, 6, 78);
+      g.fillStyle(0xbef264, 0.9);
+      g.fillEllipse(tx - 8, gy - 92, 28, 12);
+      g.fillEllipse(tx + 6, gy - 78, 24, 10);
+    } else if (kind === 'windmill') {
+      g.fillStyle(0xe2e8f0, 1);
+      g.fillRect(tx - 4, gy - 102, 8, 102);
+      const blade = this.add.text(tx, gy - 104, '✳️', { fontSize: '30px' }).setOrigin(0.5).setDepth(5);
+      this.tweens.add({ targets: blade, angle: 360, duration: 5000 + idx * 400, repeat: -1 });
+    } else if (kind === 'coral') {
+      g.fillStyle(idx % 2 === 0 ? 0xf43f5e : 0xf472b6, 0.92);
+      g.fillRoundedRect(tx - 6, gy - 58, 12, 58, 6);
+      g.fillRoundedRect(tx - 22, gy - 44, 10, 32, 5);
+      g.fillRoundedRect(tx + 12, gy - 50, 10, 38, 5);
+    } else if (kind === 'lantern-post') {
+      g.fillStyle(0x334155, 1);
+      g.fillRect(tx - 4, gy - 96, 8, 96);
+      g.fillStyle(0xfef08a, 0.95);
+      g.fillCircle(tx, gy - 98, 12);
+      g.fillStyle(0x38bdf8, 0.25);
+      g.fillCircle(tx, gy - 98, 24);
+    } else if (kind === 'cactus') {
+      g.fillStyle(0x15803d, 1);
+      g.fillRoundedRect(tx - 8, gy - 76, 16, 76, 7);
+      g.fillRoundedRect(tx - 24, gy - 52, 16, 10, 5);
+      g.fillRoundedRect(tx - 24, gy - 68, 10, 22, 5);
+      g.fillRoundedRect(tx + 8, gy - 44, 16, 10, 5);
+      g.fillRoundedRect(tx + 14, gy - 60, 10, 22, 5);
+    } else {
+      // pine
+      g.fillStyle(0x6b4423, 1);
+      g.fillRect(tx - 6, gy - 36, 12, 36);
+      g.fillStyle(idx % 2 === 0 ? 0x166534 : 0x15803d, 1);
+      g.fillTriangle(tx - 28, gy - 32, tx, gy - 104, tx + 28, gy - 32);
+      g.fillStyle(0x22c55e, 0.85);
+      g.fillTriangle(tx - 22, gy - 54, tx, gy - 116, tx + 22, gy - 54);
+    }
+  }
+
   private buildExpeditionTrail() {
     const gy = this.trailGroundY;
+    const theme = getUniqueExtensionTheme(this.world.subject, this.island.id, this.islandIndex);
     const g = this.add.graphics().setDepth(4);
-    // Lush extended terrace connecting the main island to the 4 Treasure Quest stops
-    g.fillStyle(this.design.cliffColor, 1);
+
+    // Unique terrace & surface colors per subject + island
+    g.fillStyle(theme.cliffColor, 1);
     g.fillRect(1840, gy, 1520, 145);
-    g.fillStyle(0x2fa84f, 1);
+    g.fillStyle(theme.turfColor, 1);
     g.fillRect(1840, gy - 8, 1520, 22);
-    g.fillStyle(0x52cc6e, 1);
+    g.fillStyle(theme.turfHighlight, 1);
     g.fillRect(1840, gy - 8, 1520, 7);
 
-    // Stepping-stone expedition path
-    for (let sx = 1880; sx < 3280; sx += 54) {
-      g.fillStyle(0xe8d5b0, 0.9);
-      g.fillRoundedRect(sx, gy + 1, 34, 8, 4);
+    // Unique path style along the extension
+    if (theme.pathStyle === 'boardwalk' || theme.pathStyle === 'bamboo-deck') {
+      g.fillStyle(theme.pathColor, 0.94);
+      g.fillRect(1865, gy - 2, 1425, 10);
+      g.lineStyle(2, theme.cliffColor, 0.55);
+      for (let sx = 1885; sx < 3290; sx += 28) {
+        g.lineBetween(sx, gy - 2, sx, gy + 8);
+      }
+    } else if (theme.pathStyle === 'crystal-bridge') {
+      g.fillStyle(theme.pathColor, 0.9);
+      g.fillRoundedRect(1865, gy - 3, 1425, 12, 6);
+      g.lineStyle(2, theme.moteColor, 0.75);
+      g.strokeRoundedRect(1865, gy - 3, 1425, 12, 6);
+    } else if (theme.pathStyle === 'mosaic') {
+      for (let sx = 1875; sx < 3290; sx += 38) {
+        g.fillStyle((sx / 38) % 2 === 0 ? theme.pathColor : theme.moteColor, 0.9);
+        g.fillRect(sx, gy, 30, 9);
+      }
+    } else if (theme.pathStyle === 'sandstone') {
+      for (let sx = 1875; sx < 3290; sx += 64) {
+        g.fillStyle(theme.pathColor, 0.92);
+        g.fillRoundedRect(sx, gy - 1, 52, 11, 3);
+      }
+    } else {
+      for (let sx = 1880; sx < 3280; sx += 54) {
+        g.fillStyle(theme.pathColor, 0.9);
+        g.fillRoundedRect(sx, gy + 1, 34, 8, 4);
+      }
     }
 
-    // Scenic trees & ambient light rays along the long trail
-    [1940, 2270, 2650, 3000, 3260].forEach((tx, idx) => {
-      g.fillStyle(0x6b4423, 1);
-      g.fillRect(tx - 6, gy - 68, 12, 68);
-      g.fillStyle(idx % 2 === 0 ? 0x1c8c42 : 0x26a653, 1);
-      g.fillCircle(tx, gy - 82, 32);
-      g.fillStyle(0x52cc6e, 0.85);
-      g.fillCircle(tx - 10, gy - 90, 18);
+    // Unique background scenery silhouettes & themed props
+    const sceneryPositions = [1940, 2240, 2595, 2970, 3270];
+    sceneryPositions.forEach((tx, idx) => {
+      this.drawExtensionScenery(g, theme.scenery, tx, gy - 4, idx + this.islandIndex);
     });
 
-    // Floating warm light motes for richer atmosphere
+    // Unique accent emoji landmarks scattered along the trail
+    theme.accentProps.forEach((emoji, i) => {
+      const px = 1990 + i * 330 + ((this.islandIndex * 37) % 60);
+      const prop = this.add.text(px, gy - 32, emoji, { fontSize: '20px' }).setOrigin(0.5).setDepth(5).setAlpha(0.88);
+      this.tweens.add({ targets: prop, y: prop.y - 6, duration: 1600 + i * 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    });
+
+    // Floating themed ambient motes
     for (let mx = 1920; mx < 3300; mx += 110) {
-      const mote = this.add.circle(mx, gy - Phaser.Math.Between(30, 150), 3, 0xfff3b0, 0.65).setDepth(6);
+      const mote = this.add.circle(mx, gy - Phaser.Math.Between(30, 155), 3.2, theme.moteColor, 0.7).setDepth(6);
       this.tweens.add({
         targets: mote,
-        y: mote.y - 24,
-        alpha: 0.25,
-        duration: 2400 + (mx % 500),
+        y: mote.y - 26,
+        alpha: 0.2,
+        duration: 2100 + (mx % 600),
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut',
       });
     }
 
-    const stopDefs: { id: QuestCheckpointId; x: number; gateX?: number; label: string; emoji: string; color: number }[] = [
-      { id: 'trail-gate', x: 2040, gateX: 2170, label: 'Trail Gate', emoji: '🏮', color: 0xf59e0b },
-      { id: 'puzzle-ruins', x: 2410, gateX: 2540, label: 'Puzzle Ruins', emoji: '🧩', color: 0x0ea5e9 },
-      { id: 'guardian-bridge', x: 2780, gateX: 2910, label: 'Guardian Bridge', emoji: '🛡️', color: 0xef4444 },
-      { id: 'final-crate', x: 3150, label: 'Treasure Crate', emoji: '🧰', color: 0xa855f7 },
+    const stopDefs: { id: QuestCheckpointId; x: number; gateX?: number; label: string }[] = [
+      { id: 'trail-gate', x: 2040, gateX: 2170, label: 'Trail Gate' },
+      { id: 'puzzle-ruins', x: 2410, gateX: 2540, label: 'Puzzle Ruins' },
+      { id: 'guardian-bridge', x: 2780, gateX: 2910, label: 'Guardian Bridge' },
+      { id: 'final-crate', x: 3150, label: 'Treasure Crate' },
     ];
 
     stopDefs.forEach(def => {
-      const marker = this.add.circle(def.x, gy - 26, 28, def.color, 0.24)
-        .setStrokeStyle(3.5, def.color, 0.95)
+      const color = theme.stopColors[def.id];
+      const emoji = theme.stopEmojis[def.id];
+
+      const marker = this.add.circle(def.x, gy - 26, 28, color, 0.24)
+        .setStrokeStyle(3.5, color, 0.95)
         .setDepth(6);
       this.tweens.add({ targets: marker, scale: 1.14, alpha: 0.45, duration: 950, yoyo: true, repeat: -1 });
 
-      const badge = this.add.text(def.x, gy - 78, `${def.emoji} ${def.label}`, {
+      const badge = this.add.text(def.x, gy - 78, `${emoji} ${def.label}`, {
         fontFamily: 'Fredoka, sans-serif',
         fontSize: '13px',
         fontStyle: 'bold',
@@ -2059,8 +2166,8 @@ export class IslandExploreScene extends Phaser.Scene {
 
       let gateVisual: Phaser.GameObjects.Rectangle | undefined;
       if (def.gateX) {
-        gateVisual = this.add.rectangle(def.gateX, gy - 72, 22, 144, 0x7c2d12, 0.96)
-          .setStrokeStyle(3, 0xfcd34d)
+        gateVisual = this.add.rectangle(def.gateX, gy - 72, 22, 144, theme.gateColor, 0.96)
+          .setStrokeStyle(3, theme.gateTrim)
           .setDepth(7);
       }
 
