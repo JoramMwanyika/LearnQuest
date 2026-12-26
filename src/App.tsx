@@ -42,6 +42,7 @@ import MasterySummaryModal from './components/MasterySummaryModal';
 import MatchPairsCard from './components/MatchPairsCard';
 import OrderingPuzzleCard from './components/OrderingPuzzleCard';
 import RegistrationModal from './components/RegistrationModal';
+import TouchJoystick from './components/TouchJoystick';
 import TreasureCrateCard from './components/TreasureCrateCard';
 import type { KitoTutorContext } from './ai/kitoConversation';
 import {
@@ -1632,88 +1633,96 @@ export default function App() {
             </header>
 
             <footer className="game-controls-bar">
-              <div className="dpad-cluster">
-                <button
-                  type="button"
-                  className={`ctrl-round-btn ${controlInput.left ? 'is-pressed' : ''}`}
-                  onPointerDown={() => setDir('left', true)}
-                  onPointerUp={() => setDir('left', false)}
-                  onPointerLeave={() => setDir('left', false)}
-                  onPointerCancel={() => setDir('left', false)}
-                  onContextMenu={e => e.preventDefault()}
-                  aria-label="Move Left"
-                >
-                  <ArrowLeft size={24} strokeWidth={3} />
-                </button>
-                {playMode === 'sailing' && (
-                  <>
-                    <button
-                      type="button"
-                      className={`ctrl-round-btn ${controlInput.up ? 'is-pressed' : ''}`}
-                      onPointerDown={() => setDir('up', true)}
-                      onPointerUp={() => setDir('up', false)}
-                      onPointerLeave={() => setDir('up', false)}
-                      onPointerCancel={() => setDir('up', false)}
-                      onContextMenu={e => e.preventDefault()}
-                      aria-label="Sail North"
-                    >
-                      <ArrowUp size={24} strokeWidth={3} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`ctrl-round-btn ${controlInput.down ? 'is-pressed' : ''}`}
-                      onPointerDown={() => setDir('down', true)}
-                      onPointerUp={() => setDir('down', false)}
-                      onPointerLeave={() => setDir('down', false)}
-                      onPointerCancel={() => setDir('down', false)}
-                      onContextMenu={e => e.preventDefault()}
-                      aria-label="Sail South"
-                    >
-                      <ArrowDown size={24} strokeWidth={3} />
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  className={`ctrl-round-btn ${controlInput.right ? 'is-pressed' : ''}`}
-                  onPointerDown={() => setDir('right', true)}
-                  onPointerUp={() => setDir('right', false)}
-                  onPointerLeave={() => setDir('right', false)}
-                  onPointerCancel={() => setDir('right', false)}
-                  onContextMenu={e => e.preventDefault()}
-                  aria-label="Move Right"
-                >
-                  <ArrowRight size={24} strokeWidth={3} />
-                </button>
-                {playMode === 'island' && (
-                  <>
-                    <button
-                      type="button"
-                      className={`ctrl-round-btn jump-btn ${controlInput.up ? 'is-pressed' : ''}`}
-                      onPointerDown={() => { setDir('up', true); triggerAction('jump'); }}
-                      onPointerUp={() => setDir('up', false)}
-                      onPointerLeave={() => setDir('up', false)}
-                      onPointerCancel={() => setDir('up', false)}
-                      onContextMenu={e => e.preventDefault()}
-                      aria-label="Jump or Climb Up"
-                    >
-                      <ArrowUp size={24} strokeWidth={3} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`ctrl-round-btn ${controlInput.down ? 'is-pressed' : ''}`}
-                      onPointerDown={() => setDir('down', true)}
-                      onPointerUp={() => setDir('down', false)}
-                      onPointerLeave={() => setDir('down', false)}
-                      onPointerCancel={() => setDir('down', false)}
-                      onContextMenu={e => e.preventDefault()}
-                      aria-label="Climb Down"
-                    >
-                      <ArrowDown size={24} strokeWidth={3} />
-                    </button>
-                  </>
-                )}
-              </div>
+              {isPhoneLayout ? (
+                <TouchJoystick
+                  mode={playMode}
+                  onChange={next => setControlInput(next)}
+                  onJump={playMode === 'island' ? () => triggerAction('jump') : undefined}
+                />
+              ) : (
+                <div className="dpad-cluster">
+                  <button
+                    type="button"
+                    className={`ctrl-round-btn ${controlInput.left ? 'is-pressed' : ''}`}
+                    onPointerDown={() => setDir('left', true)}
+                    onPointerUp={() => setDir('left', false)}
+                    onPointerLeave={() => setDir('left', false)}
+                    onPointerCancel={() => setDir('left', false)}
+                    onContextMenu={e => e.preventDefault()}
+                    aria-label="Move Left"
+                  >
+                    <ArrowLeft size={24} strokeWidth={3} />
+                  </button>
+                  {playMode === 'sailing' && (
+                    <>
+                      <button
+                        type="button"
+                        className={`ctrl-round-btn ${controlInput.up ? 'is-pressed' : ''}`}
+                        onPointerDown={() => setDir('up', true)}
+                        onPointerUp={() => setDir('up', false)}
+                        onPointerLeave={() => setDir('up', false)}
+                        onPointerCancel={() => setDir('up', false)}
+                        onContextMenu={e => e.preventDefault()}
+                        aria-label="Sail North"
+                      >
+                        <ArrowUp size={24} strokeWidth={3} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`ctrl-round-btn ${controlInput.down ? 'is-pressed' : ''}`}
+                        onPointerDown={() => setDir('down', true)}
+                        onPointerUp={() => setDir('down', false)}
+                        onPointerLeave={() => setDir('down', false)}
+                        onPointerCancel={() => setDir('down', false)}
+                        onContextMenu={e => e.preventDefault()}
+                        aria-label="Sail South"
+                      >
+                        <ArrowDown size={24} strokeWidth={3} />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className={`ctrl-round-btn ${controlInput.right ? 'is-pressed' : ''}`}
+                    onPointerDown={() => setDir('right', true)}
+                    onPointerUp={() => setDir('right', false)}
+                    onPointerLeave={() => setDir('right', false)}
+                    onPointerCancel={() => setDir('right', false)}
+                    onContextMenu={e => e.preventDefault()}
+                    aria-label="Move Right"
+                  >
+                    <ArrowRight size={24} strokeWidth={3} />
+                  </button>
+                  {playMode === 'island' && (
+                    <>
+                      <button
+                        type="button"
+                        className={`ctrl-round-btn jump-btn ${controlInput.up ? 'is-pressed' : ''}`}
+                        onPointerDown={() => { setDir('up', true); triggerAction('jump'); }}
+                        onPointerUp={() => setDir('up', false)}
+                        onPointerLeave={() => setDir('up', false)}
+                        onPointerCancel={() => setDir('up', false)}
+                        onContextMenu={e => e.preventDefault()}
+                        aria-label="Jump or Climb Up"
+                      >
+                        <ArrowUp size={24} strokeWidth={3} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`ctrl-round-btn ${controlInput.down ? 'is-pressed' : ''}`}
+                        onPointerDown={() => setDir('down', true)}
+                        onPointerUp={() => setDir('down', false)}
+                        onPointerLeave={() => setDir('down', false)}
+                        onPointerCancel={() => setDir('down', false)}
+                        onContextMenu={e => e.preventDefault()}
+                        aria-label="Climb Down"
+                      >
+                        <ArrowDown size={24} strokeWidth={3} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
 
               <button
                 type="button"
