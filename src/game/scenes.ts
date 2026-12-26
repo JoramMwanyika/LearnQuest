@@ -1133,7 +1133,12 @@ export class WorldMapScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBounds(0, 0, this.worldW, this.worldH);
-    this.cameras.main.setZoom(1);
+    const mapFitZoom = Math.min(1, Math.max(0.56, this.scale.height / 660));
+    this.cameras.main.setZoom(mapFitZoom);
+    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
+      const z = Math.min(1, Math.max(0.56, gameSize.height / 660));
+      this.cameras.main.setZoom(z);
+    });
 
     this.paintBackdrop();
     this.buildIslands();
@@ -1667,8 +1672,13 @@ export class IslandExploreScene extends Phaser.Scene {
     this.kito = this.add.image(155, 290, 'kito-sprite').setDepth(10).setScale(0.95);
 
     this.cameras.main.startFollow(this.alex, true, 0.1, 0.1);
-    this.cameras.main.setZoom(1.45);
-    this.cameras.main.zoomTo(1.04, 650, 'Cubic.easeOut');
+    const fitZoom = Math.min(1.04, Math.max(0.62, this.scale.height / 620));
+    this.cameras.main.setZoom(Math.min(1.25, fitZoom * 1.18));
+    this.cameras.main.zoomTo(fitZoom, 650, 'Cubic.easeOut');
+    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
+      const z = Math.min(1.04, Math.max(0.62, gameSize.height / 620));
+      this.cameras.main.setZoom(z);
+    });
 
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
