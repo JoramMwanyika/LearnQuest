@@ -24,6 +24,11 @@ export default defineConfig({
         ]
       },
       workbox: {
+        // Ensure every device picks up newly deployed builds promptly instead of
+        // staying stuck on an outdated cached app shell.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         // Precache every bundled asset the app needs on first load, including
         // the locally bundled music and images used by the game scenes.
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,avif,gif,mp3,ogg,wav,woff,woff2,ico}'],

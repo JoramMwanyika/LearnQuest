@@ -1,274 +1,264 @@
-# LearnQuest — AWS Amplify Gen 2 starter
+# LearnQuest — The Knowledge Archipelago
 
-An offline-first educational adventure starter for Grades 7–9. The first playable world demonstrates subject selection, an island map, boat navigation, locked islands, a sample mission, a local hint engine, local progress persistence and an optional Amplify sign-in/sync panel.
+An **offline-first, bilingual (English & Kiswahili)** educational adventure game built for **Grades 7–9** junior secondary learners using **React 18**, **TypeScript**, **Phaser 3**, **Dexie (IndexedDB)**, **Vite PWA**, and **AWS Amplify Gen 2**.
 
-## Important scope note
-
-This is a functional starter/MVP foundation, not a completed curriculum platform. The sample questions are illustrative and must be checked against the current KICD curriculum designs and reviewed by educators. The initial Kito hint engine retrieves pre-written lesson explanations locally; it is **not yet a generative on-device LLM**. Browser speech synthesis is a device/browser capability and is not guaranteed to work offline on every device. Validate both before describing them as universally offline.
-
-## Requirements
-
-- Node.js 20 or newer (LTS recommended)
-- npm
-- AWS account and AWS CLI credentials configured
-- Git and GitHub account
-
-## 1. Install dependencies
-
-```bash
-npm install
-```
-
-## 2. Configure AWS credentials
-
-If you use a named AWS CLI profile in PowerShell:
-
-```powershell
-$env:AWS_PROFILE="default"
-$env:AWS_REGION="eu-north-1"
-aws sts get-caller-identity
-```
-
-Use the region you intend to deploy into. Do not commit access keys, secret keys, session tokens, or `.env` files.
-
-## 3. Start an Amplify Gen 2 sandbox
-
-```bash
-npm run sandbox
-```
-
-The first run provisions a personal development backend and generates/updates `amplify_outputs.json`. Keep the terminal running while developing. The backend defines:
-
-- Cognito email/password authentication
-- Amplify Data models for student profiles, progress events and lesson package metadata
-- S3-backed Amplify Storage for lesson assets and student uploads
-
-The `LessonPackage` admin group rule assumes you create an `admin` Cognito group before using admin publishing workflows. The starter UI does not yet implement a content-admin console.
-
-## 4. Run the frontend
-
-In a second terminal:
-
-```bash
-npm run dev
-```
-
-Open the local URL Vite prints (usually http://localhost:5173).
-
-## 5. Build and preview
-
-```bash
-npm run build
-npm run preview
-```
-
-## 6. Deploy with AWS Amplify Hosting
-
-1. Push this repository to GitHub.
-2. Open AWS Amplify Console.
-3. Choose **Create new app → GitHub**.
-4. Authorise GitHub and select this repository and the `main` branch.
-5. Confirm the build output directory is `dist`.
-6. Deploy and open the generated public HTTPS URL.
-
-Amplify Hosting builds from the repository. It does not require manually uploading the `dist` folder when Git-based deployment is configured.
-
-**Current LearnQuest production target:** AWS Amplify Gen 3 app `learnquest-final`, environment `production`. Its build is configured in `amplify.jsonc` and publishes the Vite output from `dist/`. The Gen 2 backend remains defined under `amplify/`.
-
-## 7. Student progress and cloud sync
-
-- Mission completion is saved first in IndexedDB using Dexie.
-- The sync action attempts to send pending events to the Amplify Data `ProgressEvent` model.
-- A user must authenticate before owner-authorized cloud writes succeed.
-- Offline progress remains on the current browser/device until synchronisation succeeds.
-- For a production deployment, add server-side idempotency enforcement for `eventId`, stronger validation, and conflict handling.
-
-## 8. Offline testing
-
-1. Run the app once while online.
-2. In Chrome DevTools → Application, verify the service worker is active.
-3. Visit a subject map and complete a mission.
-4. Turn on DevTools Network → Offline (or disable Wi-Fi).
-5. Refresh and verify the cached app shell and local progress.
-6. Re-enable the network and use the cloud sync panel after signing in.
-
-A PWA service worker caches the app shell; Dexie stores student progress. Lesson package downloads and large model downloads need a production package manager with checksums, versioning, storage quota handling and resumable downloads.
-
-## 9. Before using real student data
-
-- Review the privacy notice and obtain required guardian/school permissions.
-- Use age-appropriate authentication and avoid collecting unnecessary personal data.
-- Review all curriculum content with qualified teachers.
-- Add proper role-based teacher/class access.
-- Test on low-memory Android phones.
-- Add event idempotency and server-side score validation.
-- Add local AI model inference only after measuring model size, memory and latency on target devices.
-
-## Main project structure
-
-```text
-amplify/
-  auth/resource.ts       Cognito configuration
-  data/resource.ts       Student, progress and package models
-  storage/resource.ts    S3 storage access rules
-  backend.ts             Backend composition
-src/
-  ai/tutor.ts             Local retrieval-based Kito hint
-  cloud/sync.ts           IndexedDB-to-Amplify progress sync
-  offline/db.ts           Dexie local database
-  content.ts              Sample subjects and island missions
-  App.tsx                 Game UI and navigation
-  styles.css              Responsive game styling
-```
-
-## Next engineering milestones
-
-1. Replace sample questions with teacher-reviewed KICD-aligned content.
-2. Build a real Phaser scene for character movement and boat sailing (the current map uses animated CSS positioning).
-3. Add robust content package download/version management.
-4. Benchmark a small local ONNX/Transformers.js model on entry-level Android hardware.
-5. Add tested English/Kiswahili speech assets and assess local-language feasibility.
-6. Add teacher/class dashboards and server-side progress validation.
-
-
-## Phaser adventure scenes
-
-The island map is now rendered by Phaser 3 (not HTML/CSS island buttons). The game module lives in `src/game/`:
-
-- `BootScene` procedurally generates the boat, island, cloud and sparkle textures, so the scene does not depend on remote image assets.
-- `WorldMapScene` renders the animated ocean, drifting clouds, route, island states, XP requirements, completion status and player boat. Tap/click an available island to sail to its mission. Locked islands explain the XP requirement.
-- `MissionScene` provides an animated mission environment behind the React lesson and quiz UI.
-- `PhaserCanvas.tsx` mounts and disposes Phaser instances cleanly and passes the React learning state into the scenes.
-
-### Run locally
-
-```bash
-npm install
-npm run dev
-```
-
-The Phaser scenes use generated vector-like textures and local curriculum data, so the game map itself does not require a network connection or external asset downloads. The existing IndexedDB progress layer remains the source of local XP and completion data.
-
-## LearnQuest Game UI upgrade (December 2026)
-
-This build adds a cinematic animated welcome screen, React page transitions, floating island/cloud/boat motion, and a three-stage mission challenge flow (Discover → Understand → Apply). The final challenge prompt is adjusted by grade (7/8/9), and mission completion is recorded locally before the existing Amplify progress sync.
-
-### Kito assistance interaction
-
-Select **Ask Kito for a hint** in a mission. The app displays the curriculum hint, calls browser speech synthesis in English or Kiswahili, and emits a `kito:assist` Phaser game event. The MissionScene responds by animating Kito flying in from off-screen, hovering beside the challenge and showing a speech bubble before flying away. This is a local retrieval tutor and browser TTS—not a generative offline LLM or neural speech engine.
-
-### Planned conversational Kito tutor
-
-The conversational AI tutor is a proposed extension; it is not implemented yet. Keep the existing local hints as the offline fallback and use this AWS request path when online:
-
-```text
-React chat UI → Amplify Data custom query → Lambda → Amazon Bedrock Converse API
-```
-
-Implementation direction:
-
-1. Add an Amplify Gen 2 function under `amplify/functions/` and expose it as an authenticated custom operation in `amplify/data/resource.ts`.
-2. Have the Lambda call Amazon Bedrock's Converse API. Grant only the required model invocation permission and keep AWS credentials and model access out of browser code.
-3. Send only the learner's message, a short bounded conversation history, and learning context (grade, subject, island/topic, language, current question, and attempt context). Do not send unnecessary personal data.
-4. Set Kito's prompt to guide the learner step by step, use age-appropriate English or Kiswahili, stay on the current lesson, and give hints before revealing answers.
-5. Apply Amazon Bedrock Guardrails, validate and limit request size/turns, rate-limit by signed-in user, and monitor errors, latency, and usage with Amazon CloudWatch. Avoid logging full conversations.
-6. On offline mode or request failure, fall back to `getOfflineHint` and `getQuestionTutorHint` in `src/ai/tutor.ts`.
-
-Start without a knowledge base by passing teacher-reviewed lesson context directly. If Kito later needs to search a larger approved content library, consider Amazon Bedrock Knowledge Bases with source material in S3. Check model availability and pricing in the target AWS Region before choosing a model.
-
-AWS references: [Amplify Gen 2 custom business logic](https://docs.amplify.aws/react/build-a-backend/data/custom-business-logic/), [Amazon Bedrock Converse](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html), and [Guardrails with Converse](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html).
-
-### Backend connection
-
-The Amplify Gen 2 backend remains in `amplify/`:
-- Cognito user-pool authentication through Amplify Authenticator.
-- Amplify Data `ProgressEvent` model for authenticated progress sync.
-- `StudentProfile` model for profile data schema.
-- `LessonPackage` model for future downloadable content package metadata.
-- Local-first Dexie progress store. The Sync action sends pending progress events to Amplify Data when online and authenticated.
-
-The game, curriculum and offline hints are client-side so the basic learning loop can run without a connection. Provision your own backend with `npm run sandbox` before testing authenticated cloud sync. The generated `amplify_outputs.json` contains environment-specific endpoints and identifiers; use the outputs from your own sandbox or hosted branch rather than copying another environment's configuration.
-
-### Run and deploy
-
-```powershell
-npm install
-npm run sandbox
-# In a second terminal
-npm run dev
-# Build check before Amplify Hosting deployment
-npm run build
-```
-
-For the Gen 3 production app, use the included `amplify.jsonc` build settings. `amplify.yml` is the legacy Gen 2/Amplify Hosting pipeline configuration and does not configure the Gen 3 deployment. Do not commit AWS credentials or generated secrets.
-
-#### Amplify deployment troubleshooting
-
-The Gen 3 deployment reads `amplify.jsonc`. Its build runs `ampx generate outputs` before `npm run build`, creating the ignored `amplify_outputs.json` file imported by `src/main.tsx`. Set `AMPLIFY_APP_ID` to the Amplify Gen 2 backend app ID and `AMPLIFY_BRANCH` to its deployed backend branch in the Gen 3 `production` environment. The build role must be allowed to read that backend deployment. `AWS_APP_ID` and `AWS_BRANCH` are not Gen 3 build variables. When a deployment fails, inspect its build log and use the first failing command to distinguish output-generation failures from frontend compile failures.
+Learners sail across themed subject archipelagos, explore extended islands with unique biomes, pass automatic checkpoint gates, solve interactive Treasure Quest challenges, unlock hidden mini-game islands, restore island landmarks, review Kenyan-contextualized Discovery Journal cards, and talk naturally with **Kito**, the voice-first AI study companion.
 
 ---
 
-## Educational RPG Combat System
+## Table of Contents
 
-LearnQuest integrates curriculum-driven RPG combat directly into Phaser 3 island exploration for Kenyan Junior Secondary (Grades 7–9).
+- [Key Features](#key-features)
+- [Architecture Overview](#architecture-overview)
+- [Project Structure](#project-structure)
+- [Requirements](#requirements)
+- [Local Development Setup](#local-development-setup)
+- [AWS Amplify Gen 2 Backend & Bedrock Setup](#aws-amplify-gen-2-backend--bedrock-setup)
+- [Deployment & Auto-Updating Across Devices](#deployment--auto-updating-across-devices)
+- [Environment Variables](#environment-variables)
+- [Offline-First Storage & Cloud Sync](#offline-first-storage--cloud-sync)
+- [Curriculum & Content Review Note](#curriculum--content-review-note)
+- [Roadmap](#roadmap)
+- [License](#license)
 
-### Combat & Learning Architecture
+---
 
-- **`src/learning/`**:
-  - `questionBank.ts`: Structured `CurriculumQuestion` & `LearningObjective` bank across all 9 subjects and islands with 4 difficulty tiers (`1: Recall`, `2: Understanding`, `3: Application`, `4: Mastery`), English/Kiswahili explanations, Kito hints, and misconception tags.
-  - `mastery.ts`: Separate Educational Mastery calculation (`needs-revision | developing | mastered`, independent of adventure XP/level).
-  - `engine.ts`: Shared curriculum helper reusable across Study, Practice, Revision, Combat, and Boss modes.
-- **`src/game/combat/`**:
-  - `CombatStateMachine.ts`: Enforces locked turn transitions (`EXPLORATION -> ENCOUNTER / BOSS_INTRO -> QUESTION -> ANSWER_FEEDBACK -> PLAYER_ATTACK / FINISHING_MOVE -> ENEMY_REACTION -> PHASE_TRANSITION -> ENEMY_TURN -> NEXT_CHALLENGE -> VICTORY / DEFEAT`) to prevent double-attacks and duplicate rewards.
-  - `WeaponSystem.ts`: Data-driven registries for Weapons (`Wooden Sword`, `Spark Sword`, `Solar Plasma Blade`, `Basic Staff`, `Crystal Staff`, `Basic Bow`, `Wisdom Bow`, `Maker Hammer`), Shields (`Wisdom Shield`, `Energy Shield`, `Geometry Shield`, `Language Shield`), and Relics (`Circuit Relic`, `Equation Relic`, `Grammar Relic`, etc.).
-  - `DamageSystem.ts`, `ComboSystem.ts`, `AbilitySystem.ts`, `PlayerCombat.ts`, `EnemyCombat.ts`, `CombatAI.ts`, `BossController.ts`, `QuestionCombatBridge.ts`, `RewardSystem.ts`, `CombatManager.ts`, `CombatEventBus.ts`.
-- **`src/game/entities/` & `src/game/ui/` & `src/game/scenes/`**:
-  - `PlayerEntity`, `EnemyEntity` (`Circuit Goblin`, `Energy Guardian`, `Knowledge Beast`, `Dungeon Minion`), `BossEntity` (`Circuit Master`, `Ratio Colossus`, `Syntax Sphinx`, etc.), `KitoEntity`, `NPCEntity`.
-  - In-canvas `CombatHUD`, `QuestionPanel`, `AbilityBar`, `ComboMeter`, `HealthBar`, `DamageText`.
-  - `IslandExploreScene` (`IslandScene`) with patrolling enemies and glowing Boss Gates transitioning into `CombatScene`, 4-phase `BossScene`, and `VictoryScene`.
-- **React Dashboards (`src/components/`)**:
-  - `ArmoryModal.tsx`: Equip/unlock/upgrade Weapons and Wisdom Shield with Gems; inspect Relics and Achievements.
-  - `MasterySummaryModal.tsx`: Post-battle learning summary showing concepts learned, struggled topics, mastery score vs game level, and Study/Practice/Revision launchers.
+## Key Features
 
-### AWS Amplify Gen 2 Backend (`amplify/`)
+### 1. Subject Worlds & Unique Island Extensions
+- **9 Junior Secondary Subjects:** Integrated Science, Mathematics, English, Kiswahili, Social Studies, Agriculture, Pre-Tech Studies, Creative Arts & Sports, and Health Education.
+- **Unique Island Biomes (`src/game/extensionThemes.ts`):** Every island features an extended `3380px` side-scrolling world with its own distinct path style (`boardwalk`, `stepping-stones`, `mosaic`, `sandstone`, `crystal-bridge`, `bamboo-deck`), scenery (`palm`, `baobab`, `crystal`, `pillar`, `bamboo`, spinning `windmill`, `coral`, `lantern-post`, `pine`, `cactus`), color palette, gates, floating motes, and checkpoint landmarks.
+- **Interactive Archipelago Mini-Map:** Sail manually or tap any unlocked island pin to fly directly and alight.
+- **Improved Player Feel:** Grounded dynamic shadow, walking lean/bob, idle breathing, landing squash-and-stretch, and dust puffs.
 
-- **Auth (`amplify/auth/resource.ts`)**: Cognito Email Auth with `admin` and `teacher` groups.
-- **Data (`amplify/data/resource.ts`)**: DynamoDB models for `Player`, `CurriculumQuestion`, `LearningObjective`, `Enemy`, `BattleStage`, `Boss`, `Weapon`, `PlayerInventory`, `BattleSession`, `BattleEvent`, `StudentMastery`, `IslandProgress`, `RewardTransaction` (plus legacy `StudentProfile`, `ProgressEvent`, `CurriculumTopic`, etc.).
-- **Lambda Validation (`amplify/functions/validate-combat/`)**: `validateCombatAnswer` query and `processCombatReward` mutation with bounded reward calculation and structured CloudWatch JSON logging. Duplicate suppression currently uses an in-memory Lambda set, so it is not durable idempotency across cold starts.
-- **Storage (`amplify/storage/resource.ts`)**: S3 bucket `learnQuestLearningAssets` (`lesson-packages/*`, `game-assets/*`, `student-uploads/{entity_id}/*`).
+### 2. Island Treasure Quest (Automatic Stops & Gates)
+Walking along each island's extended trail leads to **4 automatic stops** guarded by sliding gates:
+1. **Trail Gate (4 warm-up questions):** Lights 4 lanterns (`🏮`).
+2. **Puzzle Ruins (4 thinking/application activities):** Multiple choice, **tap-to-order** (`OrderingPuzzleCard`), **tap-to-match pairs** (`MatchPairsCard`), and **short-problem** check to repair 4 path stones (`🧱`).
+3. **Guardian Bridge (5 application questions):** Removes 1 of 5 health segments per right answer; a **shield rises halfway** and breaks on the next right answer, with live **combo badges** (`🔥 xN`).
+4. **Treasure Crate (5 mixed review questions):** **4/5 correct** opens the crate for **XP, Gems, a collectible badge, "What you learned", and Next Island**. Fewer than 4/5 shows what to revise and offers a retry with fresh questions — no game over, lost rewards, or timer.
+- **2-Attempt Supportive Feedback:** First wrong answer gives Kito's hint and a retry; second wrong answer explains the correct answer clearly and tracks the topic for revision.
+- **Per-Answer Resume:** Progress saves after every answer in IndexedDB (`LearnQuestDB` v6) so learners resume right where they stopped.
+- **Adaptive Difficulty (`src/learning/adaptive.ts`):** Tracks per-subject ability and streaks across **Guided**, **Standard**, and **Challenge** tiers.
+- **Legacy Combat Hidden:** Older brawler/stick-combat scenes remain in the repository (`src/game/scenes/CombatScene.ts`, `BossScene.ts`, `VictoryScene.ts`) for reference, detached from active gameplay.
 
-### How the AWS Amplify skills were used
+### 3. Hidden Bonus Islands & Reasons to Return
+- **Hidden Bonus Mini-Games (`HiddenIslandGameModal.tsx`):**
+  - **Word Puzzle Island** (unlocked after Trail Gate) — unscramble curriculum vocabulary for **+5 Gems**.
+  - **Memory Match Island** (unlocked after Puzzle Ruins) — flip-to-match pairs for **+10 Gems**.
+- **Persistent Island Restoration (`src/game/scenes.ts`):** Each cleared checkpoint permanently revives island landmarks (glowing dock lanterns, flying harbour birds/butterflies, sweeping lighthouse beam, golden celebration stars).
+- **Discovery Journal (`DiscoveryJournalModal.tsx`):** Each checkpoint unlocks a bilingual card with a **key idea**, **real Kenyan example**, and a quick-revision check (`+3 Gems`).
+- **3-Day Comeback "Lost Treasure":** Returning after 3+ days highlights the Journal button (`Gift!`) with optional no-penalty revision.
 
-In this README, “AWS skills” means the engineering guidance used to build and operate the AWS backend. The Amplify skill is a reference for this work; it is not a service or package running inside the game. The repository is **Amplify Gen 2** (`amplify/backend.ts`, `define*` resources and `ampx` commands), so its setup and deployment follow the Gen 2 workflow.
+### 4. Kito Voice-First Conversational Tutor
+- **Minimal Orb UI (`KitoTutorModal.tsx`):** Animated soundwave orb with live state dot (`Listening`, `Thinking`, `Speaking`, `Paused`), collapsible transcript, typing fallback, and pace controls (`Fast`, `Natural`, `Slow`).
+- **Speaker-Safe Voice Turn-Taking (`useKitoConversation.ts`):** Pauses speech recognition while Kito speaks (plus echo-guard cooldown) so speakers never falsely interrupt Kito. Optional **Headphones barge-in** toggle enables hands-free voice interruption.
+- **Multi-Layer Brain (`kitoConversation.ts`, `kitoKnowledge.ts`, `kitoClient.ts`):**
+  1. **AWS Amplify Gen 2 Amazon Bedrock Lambda (`askKitoTutor`)** with automatic model fallback (`eu.anthropic.claude-sonnet-4-5-20250929-v1:0` → `eu.amazon.nova-pro-v1:0` → `eu.amazon.nova-lite-v1:0`).
+  2. Optional custom HTTP endpoint (`VITE_AI_TUTOR_ENDPOINT`).
+  3. Zero-config real-world layer: safe **math solver**, **live time/date**, and **English/Kiswahili Wikipedia summaries**.
+  4. Stateful bilingual offline tutor fallback.
 
-| AWS capability | Where it appears | How LearnQuest uses it |
-| --- | --- | --- |
-| Amplify Gen 2 backend | `amplify/backend.ts` | Composes the auth, data, storage and validation resources. `npm run sandbox` runs the local Gen 2 sandbox; repository-connected Amplify builds use `npx ampx pipeline-deploy`. |
-| Amazon Cognito through Amplify Auth | `amplify/auth/resource.ts`, `src/main.tsx`, `src/App.tsx` | Email sign-in with `admin` and `teacher` groups. The React `Authenticator` handles the web sign-in flow. Cloud sync requires a signed-in user; the local learning loop does not. |
-| Amplify Data / AWS AppSync | `amplify/data/resource.ts`, `src/cloud/sync.ts` | A typed GraphQL API exposes student, progress, curriculum and battle models. User-owned records use owner authorization; curriculum records allow authenticated reads and admin writes. `generateClient<Schema>()` sends queued progress and battle data when online. |
-| AWS Lambda resolvers | `amplify/functions/validate-combat/`, `amplify/data/resource.ts` | `validateCombatAnswer` and `processCombatReward` are authenticated AppSync operations handled by the Lambda. The current frontend sync calls `processCombatReward`; it does not call `validateCombatAnswer`. The handler writes structured log events for CloudWatch. |
-| Amazon S3 through Amplify Storage | `amplify/storage/resource.ts` | Authenticated users can read lesson packages and game assets. Student uploads are scoped to the signed-in identity under `student-uploads/{entity_id}/`. |
-| Amplify Gen 3 | `amplify.jsonc` | Builds Vite into `dist/` and generates the Gen 2 backend client outputs before compiling the frontend. |
-| Offline-first storage | `src/offline/db.ts`, `src/cloud/sync.ts` | Dexie/IndexedDB is the local source of progress. AWS is an optional sync target; pending records remain on-device when offline or signed out. The PWA service worker caches the built app shell and bundled assets. |
+### 5. New-Device Sign Up, Sign In & Cloud Sync
+- **Registration Modal (`RegistrationModal.tsx`):** On a new device with no saved profile, learners register their **name**, **email**, **avatar**, **grade (7–9)**, **preferred language (`en`/`sw`)**, and optional **school/town**.
+- **Optional Cloud Account:** Adding a password registers via **AWS Cognito** (with 6-digit email verification). Returning users switch to **Sign In & Sync** to restore their profile, XP, and progress on any device.
+- **Dynamic Personalization:** All HUD pills, greetings, Kito conversations, and Armory headings use the learner's registered name and avatar (no hardcoded placeholder name).
+- **Persistent One-Time Reward Writes:** `validate-combat` Lambda enforces idempotent rewards using a **DynamoDB conditional `PutItem` (`attribute_not_exists(id)`)** on the `RewardTransaction` table keyed by `transactionId`.
 
-The AWS guidance was applied to keep the frontend config separate from resource definitions, use Cognito-backed authorization for cloud records, scope S3 access by path, and check the build/deployment output. It does not mean every model or resolver is already used by the UI. In particular, combat reward de-duplication currently uses a Lambda in-memory set, which is not durable across cold starts; production rewards need a persistent conditional write keyed by `transactionId` before relying on it for idempotency.
+### 6. Accessibility, Mobile & PWA
+- Responsive landscape-friendly mobile controls (D-pad, fullscreen prompt, touch targets).
+- `prefers-reduced-motion` support across CSS animations.
+- Full **English & Kiswahili** UI and lesson/tutor support.
+- Built-in theme music toggle, **Armory** gear modal, and **Mastery Summary** modal.
+- Fixed level/XP bar using `computeLevelFromXp(stats.xp)` (`xp % 100 / 100 XP`).
 
-### Environment Variables
+---
 
-See `.env.example`. All runtime Amplify config is written by `npm run sandbox` into `amplify_outputs.json` (never commit AWS keys or `.env`).
+## Architecture Overview
 
-### Testing & Verification
+```text
+Browser / Installed PWA (React 18 + Phaser 3)
+  ├── Offline Layer: Dexie IndexedDB (progress, questProgress, userProfile, inventory, mastery)
+  ├── Service Worker: VitePWA (skipWaiting + clientsClaim + visibility/online update checks)
+  ├── Knowledge Layer: Math / Time / Wikipedia (client-side, zero-config)
+  └── Cloud Layer (optional, when signed in): AWS Amplify Gen 2 (eu-north-1)
+        ├── Cognito User Pool (email/password + groups: admin, teacher)
+        ├── AppSync GraphQL Data API + DynamoDB
+        ├── S3 Storage
+        ├── Lambda: kito-tutor (Amazon Bedrock Converse API)
+        └── Lambda: validate-combat (DynamoDB conditional-write reward guard)
+```
 
-1. **Build & TypeScript check**:
-   ```powershell
-   npm run build
-   npx tsc --noEmit -p amplify/tsconfig.json
+---
+
+## Project Structure
+
+```text
+amplify/
+  auth/resource.ts                       Cognito auth (email login, admin/teacher groups)
+  data/resource.ts                       AppSync schema, models & Lambda queries/mutations
+  storage/resource.ts                    S3 storage access rules
+  functions/
+    kito-tutor/                          Amazon Bedrock Converse API Lambda (+ fallback chain)
+    validate-combat/                     Server-side validation & DynamoDB idempotent rewards
+  backend.ts                             Amplify backend wiring & IAM policies
+src/
+  ai/
+    kitoConversation.ts                  Conversational engine, adaptive pauses & TTS chunking
+    kitoKnowledge.ts                     Math solver, date/time, Wikipedia lookup
+    questionGenerator.ts                 Dynamic question batch generator & answer shuffler
+    tutor.ts                             Offline curriculum hints
+  cloud/
+    kitoClient.ts                        Amplify client wrapper for askKitoTutor
+    sync.ts                              Bidirectional profile & progress cloud sync
+  components/
+    ArmoryModal.tsx                      Weapons, shields & relics modal
+    DiscoveryJournalModal.tsx            Kenyan-example revision cards & comeback banner
+    HiddenIslandGameModal.tsx            Word Puzzle & Memory Match bonus islands
+    IslandQuestBar.tsx                   4-checkpoint progress trail strip
+    KitoTutorModal.tsx                   Minimal orb-first voice tutor UI
+    MasterySummaryModal.tsx              Curriculum objective mastery report
+    MatchPairsCard.tsx                   Tap-to-match activity
+    OrderingPuzzleCard.tsx               Tap-to-order activity
+    RegistrationModal.tsx                New-device sign-up, login & cloud sync modal
+    TreasureCrateCard.tsx                Crate opening, loot & "What you learned" screen
+  game/
+    extensionThemes.ts                   Unique biome themes for every subject & island
+    PhaserCanvas.tsx                     Phaser mount & React event bridge
+    scenes.ts                            WorldMapScene, IslandExploreScene, MissionScene
+    combat/                              Combat helpers (computeLevelFromXp, registries)
+    scenes/                              Detached legacy combat/boss scenes (kept hidden)
+  hooks/
+    useKitoConversation.ts               Speech recognition, echo guard & TTS playback hook
+  learning/
+    adaptive.ts                          Per-subject Guided / Standard / Challenge engine
+    discoveryHarbourQuest.ts             Bilingual Discovery Harbour draft quest pack
+    discoveryJournal.ts                  Journal cards & 3-day comeback helper
+    engine.ts                            Question loading & explanation helpers
+    mastery.ts                           Mastery scoring helpers
+    questionBank.ts                      Authored & fallback question bank
+    treasureQuest.ts                     Checkpoint definitions, guardians & crate loot
+  offline/
+    db.ts                                Dexie IndexedDB schema (v6) & CRUD helpers
+  App.tsx                                Main app shell, HUD, modals & game state
+  curriculum.ts                          Subjects, islands & lesson metadata
+  content.ts                             Bilingual UI labels (EN / SW)
+  styles.css                             Game, HUD, modal & responsive styles
+  types.ts                               Shared TypeScript interfaces
+  main.tsx                               Amplify config & auto-updating PWA registration
+```
+
+---
+
+## Requirements
+
+- **Node.js 20+** (LTS recommended)
+- **npm 10+**
+- **AWS account & AWS CLI v2** (only needed for cloud backend / Bedrock)
+- **Git & GitHub account**
+
+---
+
+## Local Development Setup
+
+1. **Install dependencies** (use `npm ci` to match the lockfile):
+   ```bash
+   npm ci
    ```
-2. **Playable End-to-End Verification (`npm run dev`)**:
-   - Select **Integrated Science → Discovery Harbour → Alight**.
-   - Patrolling enemies and the Boss Gate initially show `🔒 Pass Challenges`: walk up to the Mentor/enemy or click **🔓 Unlock Fight** to complete the curriculum challenges first.
-   - Clearing all curriculum challenges breaks the seal and enters **Anger of Stick 5-style side-scrolling Brawler Combat** (`CombatScene`):
-     - Move with **A / D** (or `◀ / ▶`), **Jump** (`W / Space`), **3-Hit Punch Combo** (`J`), **Roundhouse / Air Kick** (`K`), **Weapon Skill** (`L`), **Wisdom Shield Dash** (`Shift`), and **Rage Burst** (`U` at 100%).
-     - Defeat Waves 1–3 of Walker, Leaper, Spitter, and Brute zombies and collect HP/Gem orbs.
-   - Enter the **👑 BOSS GATE** to fight the **Dungeon Master (`BossScene`)**, answering the **Knowledge Surge** challenge when the Boss raises its Phase 2 shield to shatter it and fill 100% Rage Burst, then claim **Spark Sword / Circuit Relic** in `VictoryScene` + **Post-Battle Mastery Summary**.
-   - Open **Armory** to equip/upgrade gear, and test Offline persistence by reloading or toggling DevTools Offline mode.
+2. **Configure AWS credentials** (PowerShell, optional for offline-only dev):
+   ```powershell
+   $env:AWS_PROFILE="default"
+   $env:AWS_REGION="eu-north-1"
+   aws sts get-caller-identity
+   ```
+3. **Start the Amplify Gen 2 sandbox** (keeps `amplify_outputs.json` up to date):
+   ```bash
+   npm run sandbox
+   ```
+4. **Run the Vite dev server** in a second terminal:
+   ```bash
+   npm run dev
+   ```
+5. **Type-check & build for production:**
+   ```bash
+   npx tsc -b --noEmit
+   npx tsc -p amplify/tsconfig.json --noEmit
+   npm run build
+   npm run preview
+   ```
+
+---
+
+## AWS Amplify Gen 2 Backend & Bedrock Setup
+
+1. **Enable Bedrock model access** in your deployment region (`eu-north-1` by default):
+   - Open **AWS Bedrock Console → Model access / Model catalog**.
+   - For **Anthropic Claude**, complete the short **Anthropic use case details** form (AWS typically activates access within ~15 minutes).
+   - Verify active inference profiles:
+     ```powershell
+     aws bedrock list-inference-profiles --region eu-north-1
+     ```
+2. **IAM Permissions:** Defined automatically in `amplify/backend.ts`:
+   - `kito-tutor` has least-privilege `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`.
+   - `validate-combat` has `grantWriteData` on the `RewardTransaction` DynamoDB table for persistent conditional writes (`attribute_not_exists(id)`).
+3. **Model Fallback:** If Claude is unavailable or throttled, `kito-tutor` automatically falls back to `eu.amazon.nova-pro-v1:0` and `eu.amazon.nova-lite-v1:0`.
+
+---
+
+## Deployment & Auto-Updating Across Devices
+
+### Git-Based Amplify Hosting
+- Pushing to `main` triggers the build defined in **`amplify.yml`**:
+  - **Backend phase:** `npm install --cache .npm --prefer-offline && npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID`
+  - **Frontend phase:** `npx ampx generate outputs --branch $AWS_BRANCH --app-id $AWS_APP_ID --out-dir . && npm run build`
+  - **Artifacts:** `dist/`
+- Always keep `package-lock.json` in sync with `package.json` when adding packages so `npm ci` passes cleanly in CI/Amplify (`npm install --package-lock-only && npm ci --dry-run`).
+
+### Why Devices Automatically Receive New Updates
+LearnQuest is configured as an auto-updating PWA so phones and desktops don't stay stuck on old cached versions:
+- **`vite.config.ts` (`workbox`):** Uses `skipWaiting: true`, `clientsClaim: true`, and `cleanupOutdatedCaches: true`.
+- **`src/main.tsx` (`virtual:pwa-register`):** Registers the service worker with `immediate: true`, checks for updates every **5 minutes**, checks again whenever a tab becomes **visible** or comes back **online**, calls `updateSW(true)` when a new build is ready, and reloads smoothly on `controllerchange`.
+- If a device was already running an **older pre-fix build**, do one hard refresh (or close and reopen the installed PWA once) to pick up the auto-updater — after that, future deploys update automatically.
+
+---
+
+## Environment Variables
+
+See `.env.example` for optional frontend overrides (never commit secrets or `.env` files):
+
+| Variable | Purpose |
+| :--- | :--- |
+| `VITE_AI_QUESTIONS_ENDPOINT` | Optional custom endpoint for live AI question generation (falls back to built-in random generator). |
+| `VITE_AI_TUTOR_ENDPOINT` | Optional custom HTTP endpoint for Kito Voice Tutor (Amplify `askKitoTutor` is tried first when signed in). |
+| `BEDROCK_MODEL_ID` | Lambda override for primary Bedrock inference profile ID. |
+| `BEDROCK_FALLBACK_MODEL_ID` | Lambda override for fallback Bedrock inference profile ID. |
+| `BEDROCK_REGION` | Lambda override for AWS Bedrock region (defaults to `eu-north-1`). |
+
+---
+
+## Offline-First Storage & Cloud Sync
+
+- **IndexedDB (`LearnQuestDB` v6)** stores `progress`, `settings`, `lessons`, `inventory`, `mastery`, `battleSessions`, `battleEvents`, `userProfile`, and `questProgress`.
+- Every answer, checkpoint clear, journal unlock, and reward is saved locally first so the game works smoothly offline and survives page reloads.
+- Signing in via LearnQuest Cloud pushes pending local progress and pulls remote `StudentProfile` and `ProgressEvent` records so returning learners restore their adventure on new devices.
+
+---
+
+## Curriculum & Content Review Note
+
+New Discovery Harbour (`harbour`, Integrated Science) quest items in `src/learning/discoveryHarbourQuest.ts` are marked `reviewStatus: 'draft-kicd-review'` and should be reviewed by qualified teachers against the current **KICD Grade 7–9 curriculum designs** before classroom rollout. Before deploying to real learners, also complete privacy/guardian-consent checks and verify browser speech synthesis availability on target Android devices.
+
+---
+
+## Roadmap
+
+- **Phase 1 (Complete):** Core 4-checkpoint Treasure Quest (Discovery Harbour template), unique island extensions, automatic stops & gates, adaptive difficulty, fixed XP bar, per-answer Dexie resume, and persistent DynamoDB conditional reward writes.
+- **Phase 2 (Complete):** Persistent island restoration, Discovery Journal cards with real Kenyan examples & quick revision, and 3-day comeback Lost Treasure.
+- **Phase 3 (Planned):** Teach Kito misconception checks, Kito's Lab circuit experiment, scattered-map story & clues, and cosmetic shop (gems only).
+- **Phase 4 (Planned):** Class Voyage — teacher-created classes and shared ship built from completed checkpoints (no leaderboards, rankings, chat, or individual scores).
+
+---
+
+## License
+
+See [LICENSE](./LICENSE).
