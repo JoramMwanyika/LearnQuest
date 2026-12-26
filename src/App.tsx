@@ -93,9 +93,12 @@ function getFullscreenElement(): Element | null {
 }
 
 function detectPhoneViewport(): boolean {
-  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  const coarse =
+    window.matchMedia('(pointer: coarse)').matches ||
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0;
   const minDim = Math.min(window.innerWidth, window.innerHeight);
-  return (coarse && minDim <= 680) || minDim <= 540;
+  return (coarse && minDim <= 820) || minDim <= 600;
 }
 
 const subjectArtwork: Partial<Record<SubjectId, { image: string; pos: string }>> = {
@@ -1313,9 +1316,20 @@ export default function App() {
                       key={g}
                       type="button"
                       className={`wood-grade-pill ${grade === g ? 'active' : ''}`}
-                      onClick={() => { setGrade(g); setToast(`${t.gradeWord} ${g} selected!`); }}
+                      onClick={() => {
+                        if (g > 7) {
+                          setToast(
+                            language === 'sw'
+                              ? `Maudhui ya ${t.gradeWord} ${g}: Kipengele kinakuja hivi karibuni!`
+                              : `${t.gradeWord} ${g} content: Feature coming soon!`
+                          );
+                          return;
+                        }
+                        setGrade(g);
+                        setToast(`${t.gradeWord} ${g} selected!`);
+                      }}
                     >
-                      {g > 7 && grade !== g && <Lock size={14} className="grade-lock-icon" />}
+                      {g > 7 && <Lock size={14} className="grade-lock-icon" />}
                       <span>{t.gradeWord} {g}</span>
                     </button>
                   ))}

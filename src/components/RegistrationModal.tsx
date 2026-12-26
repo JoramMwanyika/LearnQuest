@@ -484,9 +484,20 @@ export default function RegistrationModal({
                       key={g}
                       type="button"
                       className={`register-pill ${grade === g ? 'active' : ''}`}
-                      onClick={() => setGrade(g)}
+                      onClick={() => {
+                        if (g > 7) {
+                          setInfo(
+                            isSw
+                              ? `Maudhui ya Darasa ${g}: Kipengele kinakuja hivi karibuni!`
+                              : `Grade ${g} content: Feature coming soon!`
+                          );
+                          return;
+                        }
+                        setGrade(g);
+                        setInfo('');
+                      }}
                     >
-                      {isSw ? `Darasa ${g}` : `Grade ${g}`}
+                      {g > 7 ? `🔒 ${isSw ? `Darasa ${g}` : `Grade ${g}`}` : isSw ? `Darasa ${g}` : `Grade ${g}`}
                     </button>
                   ))}
                 </div>
