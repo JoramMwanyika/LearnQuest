@@ -590,10 +590,14 @@ export default function App() {
     primeSpeechVoices();
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    applyVoiceToUtterance(utterance, language, {
+    const hasRequestedVoice = applyVoiceToUtterance(utterance, language, {
       rate: language === 'sw' ? 0.92 : 0.94,
       pitch: language === 'sw' ? 1.0 : 1.02,
     });
+    if (!hasRequestedVoice) {
+      setToast('Hakuna sauti ya Kiswahili kwenye kifaa hiki. Ongeza sauti ya Kiswahili kwenye mipangilio ya usemi ya kifaa.');
+      return;
+    }
     window.speechSynthesis.speak(utterance);
   }
 

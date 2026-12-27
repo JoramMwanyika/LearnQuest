@@ -108,7 +108,9 @@ export function useKitoConversation({
   const [messages, setMessages] = useState<KitoMessage[]>([]);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [micLevel, setMicLevel] = useState(0);
-  const [micEnabled, setMicEnabled] = useState(true);
+  // Start microphone capture only after the learner taps the mic button. This
+  // preserves the browser's user-activation permission flow on mobile browsers.
+  const [micEnabled, setMicEnabled] = useState(false);
   const [isMutedTts, setIsMutedTts] = useState(false);
   const [pauseSensitivity, setPauseSensitivity] = useState<PauseSensitivity>('natural');
   // Off by default so Kito's own speaker audio never falsely interrupts itself.
@@ -355,10 +357,19 @@ export function useKitoConversation({
         const utterance = new SpeechSynthesisUtterance(chunk.text);
         const lang = contextRef.current.language;
         const baseRate = lang === 'sw' ? 0.94 : 0.98;
-        applyVoiceToUtterance(utterance, lang, {
+        const hasRequestedVoice = applyVoiceToUtterance(utterance, lang, {
           rate: Math.max(0.86, Math.min(1.08, baseRate + (chunk.rateOffset ?? 0))),
           pitch: lang === 'sw' ? 1.0 : 1.03,
         });
+        if (!hasRequestedVoice) {
+          setNotice(
+            lang === 'sw'
+              ? 'Hakuna sauti ya Kiswahili kwenye kifaa hiki. Ongeza sauti ya Kiswahili kwenye mipangilio ya usemi ya kifaa.'
+              : 'No matching speech voice is installed on this device.'
+          );
+          resumeAfterSpeaking();
+          return;
+        }
 
         utterance.onend = () => {
           if (myGen !== speechGenRef.current || !isOpenRef.current) return;
@@ -546,6 +557,36 @@ export function useKitoConversation({
         if (turnStateRef.current === 'listening') {
           setTurnStateSafe('idle');
         }
+      } else if (event.error === 'audio-capture') {
+        shouldRestartRecRef.current = false;
+        micEnabledRef.current = false;
+        setMicEnabled(false);
+        setTurnStateSafe('idle');
+        setNotice(
+          contextRef.current.language === 'sw'
+            ? 'Maikrofoni haipatikani. Ruhusu matumizi ya maikrofoni kwenye kivinjari na funga programu nyingine zinazoitumia.'
+            : 'Microphone unavailable. Allow microphone access in your browser and close other apps using it.'
+        );
+      } else if (event.error === 'network') {
+        shouldRestartRecRef.current = false;
+        micEnabledRef.current = false;
+        setMicEnabled(false);
+        setTurnStateSafe('idle');
+        setNotice(
+          contextRef.current.language === 'sw'
+            ? 'Utambuzi wa sauti unahitaji muunganisho wa intaneti. Unaweza kuandika ujumbe badala yake.'
+            : 'This browser needs an internet connection for speech recognition. You can type instead.'
+        );
+      } else if (event.error === 'language-not-supported') {
+        shouldRestartRecRef.current = false;
+        micEnabledRef.current = false;
+        setMicEnabled(false);
+        setTurnStateSafe('idle');
+        setNotice(
+          contextRef.current.language === 'sw'
+            ? 'Kivinjari hiki hakiwezi kutambua Kiswahili kwa sasa. Jaribu kuandika ujumbe.'
+            : 'This browser does not support speech recognition for the selected language. Try typing.'
+        );
       } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
         setNotice(
           contextRef.current.language === 'sw'
@@ -598,8 +639,15 @@ export function useKitoConversation({
     if (!recognitionActiveRef.current) {
       try {
         rec.start();
-      } catch {
-        // Ignore InvalidStateError if already starting
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'InvalidStateError') return;
+        shouldRestartRecRef.current = false;
+        setTurnStateSafe('idle');
+        setNotice(
+          contextRef.current.language === 'sw'
+            ? 'Maikrofoni haikuanza. Ruhusu maikrofoni kwenye mipangilio ya kivinjari kisha uguse kitufe cha maikrofoni tena.'
+            : 'Microphone did not start. Allow it in browser settings, then tap the mic button again.'
+        );
       }
     }
   }, [ensureRecognition, voiceSupported]);
@@ -683,6 +731,19 @@ export function useKitoConversation({
     }
   }, [interruptAndListen]);
 
+  // SpeechRecognition captures its own audio. Avoid opening a second getUserMedia
+  // track while listening, which can make mobile browsers report microphone busy.
+  // The separate stream is only needed for the optional headphones barge-in meter
+  // while Kito is speaking.
+  useEffect(() => {
+    const needsMeter = isOpen && micEnabled && handsFreeInterrupt && turnState === 'speaking';
+    if (needsMeter) {
+      void startMicMeter();
+    } else {
+      stopMicMeter();
+    }
+  }, [isOpen, micEnabled, handsFreeInterrupt, turnState, startMicMeter, stopMicMeter]);
+
   // Open / close lifecycle
   useEffect(() => {
     if (!isOpen) {
@@ -714,9 +775,6 @@ export function useKitoConversation({
     };
     setMessages([greetMsg]);
 
-    if (micEnabledRef.current) {
-      void startMicMeter();
-    }
     if (!voiceSupported) {
       setNotice(
         contextRef.current.language === 'sw'
@@ -735,7 +793,6 @@ export function useKitoConversation({
     stopRecognition,
     stopMicMeter,
     setTurnStateSafe,
-    startMicMeter,
     speakChunks,
   ]);
 
@@ -755,7 +812,6 @@ export function useKitoConversation({
     micEnabledRef.current = next;
     setMicEnabled(next);
     if (next) {
-      void startMicMeter();
       if (turnStateRef.current !== 'speaking' && turnStateRef.current !== 'thinking') {
         setTurnStateSafe('listening');
         startListening();
@@ -769,7 +825,7 @@ export function useKitoConversation({
         setTurnStateSafe('idle');
       }
     }
-  }, [startMicMeter, setTurnStateSafe, startListening, clearSilenceTimer, stopRecognition, stopMicMeter]);
+  }, [setTurnStateSafe, startListening, clearSilenceTimer, stopRecognition, stopMicMeter]);
 
   const toggleMuteTts = useCallback(() => {
     const next = !isMutedTtsRef.current;

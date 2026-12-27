@@ -32,8 +32,9 @@ export function getSpeechLocale(lang: Language): string {
 
 /**
  * Picks the best available SpeechSynthesisVoice for the selected language.
- * For Kiswahili (`sw`), prioritizes Kenyan Swahili (`sw-KE`), Tanzanian Swahili (`sw-TZ`),
- * any Swahili voice by tag or name, and finally East African accents (`en-KE` / `en-TZ`).
+ * For Kiswahili (`sw`), only return a voice identified as Swahili. SpeechSynthesis
+ * voices are supplied by the current browser/OS, so the same logic works on laptops,
+ * phones, and installed PWAs.
  */
 export function pickNaturalVoice(lang: Language): SpeechSynthesisVoice | null {
   primeSpeechVoices();
@@ -50,8 +51,6 @@ export function pickNaturalVoice(lang: Language): SpeechSynthesisVoice | null {
       voices.find(v => isSwTag(v) && /natural|neural|google|enhanced|premium/i.test(v.name)) ??
       voices.find(isSwTag) ??
       voices.find(isSwName) ??
-      voices.find(v => v.lang.toLowerCase().replace('_', '-') === 'en-ke') ??
-      voices.find(v => v.lang.toLowerCase().replace('_', '-') === 'en-tz') ??
       null
     );
   }
@@ -81,20 +80,27 @@ export function applyVoiceToUtterance(
   utterance: SpeechSynthesisUtterance,
   lang: Language,
   options?: { rate?: number; pitch?: number }
-): void {
+): boolean {
   const chosenVoice = pickNaturalVoice(lang);
   const targetLocale = getSpeechLocale(lang);
 
+  const isSwVoice = chosenVoice
+    ? chosenVoice.lang.toLowerCase().replace('_', '-').startsWith('sw') ||
+      /swahili|kiswahili/i.test(chosenVoice.name)
+    : false;
+
+  // A language tag alone cannot turn an English voice into a Swahili one.
+  // Let callers show an actionable message instead of speaking with the wrong accent.
+  if (lang === 'sw' && !isSwVoice) return false;
+
   if (chosenVoice) {
-    const isSwVoice =
-      chosenVoice.lang.toLowerCase().replace('_', '-').startsWith('sw') ||
-      /swahili|kiswahili/i.test(chosenVoice.name);
     utterance.voice = chosenVoice;
-    utterance.lang = lang === 'sw' && !isSwVoice ? targetLocale : chosenVoice.lang;
+    utterance.lang = chosenVoice.lang;
   } else {
     utterance.lang = targetLocale;
   }
 
   if (options?.rate !== undefined) utterance.rate = options.rate;
   if (options?.pitch !== undefined) utterance.pitch = options.pitch;
+  return true;
 }
