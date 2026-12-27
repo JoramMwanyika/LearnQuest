@@ -12,6 +12,19 @@ function refreshVoices(): SpeechSynthesisVoice[] {
   return cachedVoices;
 }
 
+function normLang(lang: string): string {
+  return lang.toLowerCase().replace('_', '-').trim();
+}
+
+function isEnglishVoice(v: SpeechSynthesisVoice): boolean {
+  return normLang(v.lang).startsWith('en');
+}
+
+function isSwahiliVoice(v: SpeechSynthesisVoice): boolean {
+  const tag = normLang(v.lang);
+  return tag.startsWith('sw') || /\b(swahili|kiswahili)\b/i.test(v.name);
+}
+
 /**
  * Ensures browser voices are eagerly loaded (Chrome/Android load voices asynchronously).
  */
@@ -27,15 +40,12 @@ export function primeSpeechVoices(): void {
 }
 
 export function getSpeechLocale(lang: Language): string {
-  // en-KE is not consistently recognized by mobile browser speech engines.
-  return lang === 'sw' ? 'sw-KE' : 'en-US';
+  return lang === 'sw' ? 'sw-KE' : 'en-KE';
 }
 
 /**
- * Picks the best available SpeechSynthesisVoice for the selected language.
- * For Kiswahili (`sw`), only return a voice identified as Swahili. SpeechSynthesis
- * voices are supplied by the current browser/OS, so the same logic works on laptops,
- * phones, and installed PWAs.
+ * Picks strictly English or Swahili voices only (never falling back to other languages
+ * such as Chinese/Japanese/Arabic voices whose names happen to include "Natural").
  */
 export function pickNaturalVoice(lang: Language): SpeechSynthesisVoice | null {
   primeSpeechVoices();
@@ -43,61 +53,64 @@ export function pickNaturalVoice(lang: Language): SpeechSynthesisVoice | null {
   if (!voices.length) return null;
 
   if (lang === 'sw') {
-    const isSwTag = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().replace('_', '-').startsWith('sw');
-    const isSwName = (v: SpeechSynthesisVoice) => /swahili|kiswahili/i.test(v.name);
+    const swVoices = voices.filter(isSwahiliVoice);
+    const eastAfricanEn = voices.filter(v => {
+      const tag = normLang(v.lang);
+      return tag === 'en-ke' || tag === 'en-tz';
+    });
 
     return (
-      voices.find(v => v.lang.toLowerCase().replace('_', '-') === 'sw-ke') ??
-      voices.find(v => v.lang.toLowerCase().replace('_', '-') === 'sw-tz') ??
-      voices.find(v => isSwTag(v) && /natural|neural|google|enhanced|premium/i.test(v.name)) ??
-      voices.find(isSwTag) ??
-      voices.find(isSwName) ??
+      swVoices.find(v => normLang(v.lang) === 'sw-ke') ??
+      swVoices.find(v => normLang(v.lang) === 'sw-tz') ??
+      swVoices.find(v => /natural|neural|google|enhanced|premium/i.test(v.name)) ??
+      swVoices[0] ??
+      eastAfricanEn.find(v => normLang(v.lang) === 'en-ke') ??
+      eastAfricanEn[0] ??
       null
     );
   }
 
-  const englishVoices = voices.filter(v => /^en([_-]|$)/i.test(v.lang.trim()));
-  const preferred = [/en-ke/i, /en-gb/i, /en-us/i, /google uk english female/i, /samantha/i, /aria/i, /jenny/i, /natural/i];
-  for (const pattern of preferred) {
-    const match = englishVoices.find(v => pattern.test(v.lang.replace('_', '-')) || pattern.test(v.name));
+  // Strictly filter to English voices BEFORE checking preferred names/qualities.
+  const enVoices = voices.filter(isEnglishVoice);
+  if (!enVoices.length) return null;
+
+  const preferredPatterns = [
+    /^en-ke$/i,
+    /google uk english female/i,
+    /samantha/i,
+    /aria/i,
+    /jenny/i,
+    /natural/i,
+    /^en-gb$/i,
+    /^en-us$/i,
+  ];
+  for (const pattern of preferredPatterns) {
+    const match = enVoices.find(v => pattern.test(v.name) || pattern.test(normLang(v.lang)));
     if (match) return match;
   }
-  return englishVoices[0] ?? null;
+
+  return enVoices[0];
 }
 
 /**
- * Configures a SpeechSynthesisUtterance with the proper locale, accent voice,
- * and natural speaking rate for either English or Kiswahili.
+ * Configures a SpeechSynthesisUtterance with strictly English or Kiswahili voice/locale.
  */
 export function applyVoiceToUtterance(
   utterance: SpeechSynthesisUtterance,
   lang: Language,
   options?: { rate?: number; pitch?: number }
-): boolean {
+): void {
   const chosenVoice = pickNaturalVoice(lang);
-  // Preserve the previous English speech locale; recognition uses en-US above
-  // because mobile speech recognizers commonly reject en-KE.
-  const targetLocale = lang === 'sw' ? 'sw-KE' : 'en-KE';
-
-  const isSwVoice = chosenVoice
-    ? chosenVoice.lang.toLowerCase().replace('_', '-').startsWith('sw') ||
-      /swahili|kiswahili/i.test(chosenVoice.name)
-    : false;
-
-  // A locale tag cannot make another language voice speak the requested
-  // language. Never let the browser silently choose its default voice.
-  if (lang === 'sw' && !isSwVoice) return false;
-  const isEnglishVoice = chosenVoice ? /^en([_-]|$)/i.test(chosenVoice.lang.trim()) : false;
-  if (lang === 'en' && !isEnglishVoice) return false;
+  const targetLocale = getSpeechLocale(lang);
 
   if (chosenVoice) {
     utterance.voice = chosenVoice;
-    utterance.lang = chosenVoice.lang;
+    utterance.lang = lang === 'sw' && !isSwahiliVoice(chosenVoice) ? targetLocale : chosenVoice.lang;
   } else {
+    utterance.voice = null;
     utterance.lang = targetLocale;
   }
 
   if (options?.rate !== undefined) utterance.rate = options.rate;
   if (options?.pitch !== undefined) utterance.pitch = options.pitch;
-  return true;
 }
