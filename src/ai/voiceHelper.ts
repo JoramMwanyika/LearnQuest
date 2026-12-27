@@ -28,7 +28,6 @@ export function primeSpeechVoices(): void {
 
 export function getSpeechLocale(lang: Language): string {
   // en-KE is not consistently recognized by mobile browser speech engines.
-  // Use the widely supported English locale for recognition and synthesis.
   return lang === 'sw' ? 'sw-KE' : 'en-US';
 }
 
@@ -57,12 +56,7 @@ export function pickNaturalVoice(lang: Language): SpeechSynthesisVoice | null {
     );
   }
 
-  // Some Android/browser voice lists put a Chinese voice first. Never use a
-  // voice-name-only match or the first installed voice for an English request.
-  const englishVoices = voices.filter(v => /^en([_-]|$)/i.test(v.lang.trim()));
   const preferred = [
-    /en-us/i,
-    /en-gb/i,
     /en-ke/i,
     /google uk english female/i,
     /samantha/i,
@@ -71,10 +65,10 @@ export function pickNaturalVoice(lang: Language): SpeechSynthesisVoice | null {
     /natural/i,
   ];
   for (const pattern of preferred) {
-    const match = englishVoices.find(v => pattern.test(v.name) || pattern.test(v.lang.replace('_', '-')));
+    const match = voices.find(v => pattern.test(v.name) || pattern.test(v.lang.replace('_', '-')));
     if (match) return match;
   }
-  return englishVoices[0] ?? null;
+  return voices.find(v => v.lang.toLowerCase().startsWith('en')) ?? voices[0] ?? null;
 }
 
 /**
@@ -87,7 +81,9 @@ export function applyVoiceToUtterance(
   options?: { rate?: number; pitch?: number }
 ): boolean {
   const chosenVoice = pickNaturalVoice(lang);
-  const targetLocale = getSpeechLocale(lang);
+  // Preserve the previous English speech locale; recognition uses en-US above
+  // because mobile speech recognizers commonly reject en-KE.
+  const targetLocale = lang === 'sw' ? 'sw-KE' : 'en-KE';
 
   const isSwVoice = chosenVoice
     ? chosenVoice.lang.toLowerCase().replace('_', '-').startsWith('sw') ||
@@ -97,7 +93,6 @@ export function applyVoiceToUtterance(
   // A language tag alone cannot turn a voice into the requested language. Do
   // not let the OS silently choose its default (which may be Chinese on phones).
   if (lang === 'sw' && !isSwVoice) return false;
-  if (lang === 'en' && (!chosenVoice || !/^en([_-]|$)/i.test(chosenVoice.lang.trim()))) return false;
 
   if (chosenVoice) {
     utterance.voice = chosenVoice;
