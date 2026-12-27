@@ -49,6 +49,8 @@ import type { KitoTutorContext } from './ai/kitoConversation';
 import {
   getAdaptiveBadgeLabel,
   getAdaptiveProfile,
+  getReviewObjectiveIds,
+  getTargetDifficulty,
   recordAdaptiveOutcome,
   type AdaptiveProfile,
 } from './learning/adaptive';
@@ -171,6 +173,7 @@ export default function App() {
   const [showHiddenGames, setShowHiddenGames] = useState(false);
   const [showJournal, setShowJournal] = useState(false);
   const [adaptiveProfile, setAdaptiveProfile] = useState<AdaptiveProfile>(() => getAdaptiveProfile('science'));
+  const [adaptivePlanProfile, setAdaptivePlanProfile] = useState<AdaptiveProfile>(() => getAdaptiveProfile('science'));
   const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
@@ -415,6 +418,7 @@ export default function App() {
     }
     setSubject(id);
     setAdaptiveProfile(getAdaptiveProfile(id));
+    setAdaptivePlanProfile(getAdaptiveProfile(id));
     setBoatIsland(expandedIslandSets[id][0].id);
     setActivePlayIsland(expandedIslandSets[id][0]);
     setPlayMode('sailing');
@@ -611,8 +615,11 @@ export default function App() {
     [fullIslandPool, activeCheckpoint]
   );
   const questPack = useMemo(
-    () => (selected ? buildQuestPackFromPool(subject, selected.id, fullIslandPool) : null),
-    [selected, subject, fullIslandPool]
+    () => (selected ? buildQuestPackFromPool(subject, selected.id, fullIslandPool, {
+      targetDifficulty: getTargetDifficulty(adaptivePlanProfile.abilityScore),
+      reviewObjectiveIds: getReviewObjectiveIds(adaptivePlanProfile),
+    }) : null),
+    [selected, subject, fullIslandPool, adaptivePlanProfile]
   );
 
   const activeActivities: QuestActivityItem[] = useMemo(() => {
@@ -756,7 +763,11 @@ export default function App() {
     if (stepSolved) return;
     setStepSolved(true);
     setWrongAttemptsOnStep(0);
-    const updatedAdaptive = recordAdaptiveOutcome(subject, true, wrongAttemptsOnStep + 1);
+    const updatedAdaptive = recordAdaptiveOutcome(subject, {
+      correct: true, attemptsUsed: wrongAttemptsOnStep + 1,
+      difficulty: activeActivity?.difficulty ?? ({ 'trail-gate': 1, 'puzzle-ruins': 2, 'guardian-bridge': 3, 'final-crate': 4 }[activeCheckpoint]),
+      objectiveId: activeActivity?.objectiveId, topic: activeActivity?.topic, kind: activeActivity?.kind,
+    });
     setAdaptiveProfile(updatedAdaptive);
     const nextCorrect = stepCorrectCount + 1;
     setStepCorrectCount(nextCorrect);
@@ -793,7 +804,6 @@ export default function App() {
       const nextWrong = wrongAttemptsOnStep + 1;
       setWrongAttemptsOnStep(nextWrong);
       setGuardianCombo(0);
-      setAdaptiveProfile(recordAdaptiveOutcome(subject, false, nextWrong));
       if (nextWrong === 1) {
         recordEffortAttempt(true);
       } else {
@@ -820,6 +830,10 @@ export default function App() {
       const nextWrong = wrongAttemptsOnStep + 1;
       setWrongAttemptsOnStep(nextWrong);
       recordEffortAttempt(nextWrong === 1);
+      if (nextWrong >= 2) {
+        const topicName = activeActivityText?.topic ?? activeActivity.topic;
+        setMissedTopicsThisRun(prev => prev.includes(topicName) ? prev : [...prev, topicName]);
+      }
     }
   }
 
@@ -920,6 +934,14 @@ export default function App() {
     const canAdvance = stepSolved || wrongAttemptsOnStep >= 2;
     if (!canAdvance) return;
 
+    if (!stepSolved && wrongAttemptsOnStep >= 2) {
+      setAdaptiveProfile(recordAdaptiveOutcome(subject, {
+        correct: false, attemptsUsed: wrongAttemptsOnStep,
+        difficulty: activeActivity.difficulty ?? ({ 'trail-gate': 1, 'puzzle-ruins': 2, 'guardian-bridge': 3, 'final-crate': 4 }[activeCheckpoint]),
+        objectiveId: activeActivity.objectiveId, topic: activeActivity.topic, kind: activeActivity.kind,
+      }));
+    }
+
     const total = Math.max(1, activeActivities.length);
     if (missionStep < total - 1) {
       const nextStep = missionStep + 1;
@@ -961,6 +983,7 @@ export default function App() {
       };
       await updateQuestProgress(updated);
       setActiveCheckpoint(nextCp);
+      setAdaptivePlanProfile(getAdaptiveProfile(subject));
       setMissionStep(0);
       setAnswer(null);
       setHint('');
@@ -1893,6 +1916,7 @@ export default function App() {
                   onClick={() => {
                     setCrateFailedSummary(null);
                     setCrateRetryRound(r => r + 1);
+                    setAdaptivePlanProfile(getAdaptiveProfile(subject));
                     setMissionStep(0);
                     setStepCorrectCount(0);
                     setMissedTopicsThisRun([]);
@@ -2045,6 +2069,7 @@ export default function App() {
                       onSolved={markCurrentActivityCorrect}
                       onEffortAttempt={() => {
                         setWrongAttemptsOnStep(w => w + 1);
+                        setGuardianCombo(0);
                         recordEffortAttempt(true);
                       }}
                     />
@@ -2054,7 +2079,11 @@ export default function App() {
                       pairs={activeActivity.matchPairs}
                       language={language}
                       onComplete={markCurrentActivityCorrect}
-                      onMistake={() => recordEffortAttempt(true)}
+                      onMistake={() => {
+                        setWrongAttemptsOnStep(w => w + 1);
+                        setGuardianCombo(0);
+                        recordEffortAttempt(true);
+                      }}
                     />
                   ) : activeActivity?.kind === 'short-problem' ? (
                     <div className="short-problem-wrap">

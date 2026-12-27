@@ -27,7 +27,9 @@ export function primeSpeechVoices(): void {
 }
 
 export function getSpeechLocale(lang: Language): string {
-  return lang === 'sw' ? 'sw-KE' : 'en-KE';
+  // en-KE is not consistently recognized by mobile browser speech engines.
+  // Use the widely supported English locale for recognition and synthesis.
+  return lang === 'sw' ? 'sw-KE' : 'en-US';
 }
 
 /**
@@ -55,21 +57,24 @@ export function pickNaturalVoice(lang: Language): SpeechSynthesisVoice | null {
     );
   }
 
+  // Some Android/browser voice lists put a Chinese voice first. Never use a
+  // voice-name-only match or the first installed voice for an English request.
+  const englishVoices = voices.filter(v => /^en([_-]|$)/i.test(v.lang.trim()));
   const preferred = [
+    /en-us/i,
+    /en-gb/i,
     /en-ke/i,
     /google uk english female/i,
     /samantha/i,
     /aria/i,
     /jenny/i,
     /natural/i,
-    /en-gb/i,
-    /en-us/i,
   ];
   for (const pattern of preferred) {
-    const match = voices.find(v => pattern.test(v.name) || pattern.test(v.lang.replace('_', '-')));
+    const match = englishVoices.find(v => pattern.test(v.name) || pattern.test(v.lang.replace('_', '-')));
     if (match) return match;
   }
-  return voices.find(v => v.lang.toLowerCase().startsWith('en')) ?? voices[0] ?? null;
+  return englishVoices[0] ?? null;
 }
 
 /**
@@ -89,9 +94,10 @@ export function applyVoiceToUtterance(
       /swahili|kiswahili/i.test(chosenVoice.name)
     : false;
 
-  // A language tag alone cannot turn an English voice into a Swahili one.
-  // Let callers show an actionable message instead of speaking with the wrong accent.
+  // A language tag alone cannot turn a voice into the requested language. Do
+  // not let the OS silently choose its default (which may be Chinese on phones).
   if (lang === 'sw' && !isSwVoice) return false;
+  if (lang === 'en' && (!chosenVoice || !/^en([_-]|$)/i.test(chosenVoice.lang.trim()))) return false;
 
   if (chosenVoice) {
     utterance.voice = chosenVoice;

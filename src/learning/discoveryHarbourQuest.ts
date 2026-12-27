@@ -31,6 +31,8 @@ export interface QuestActivityItem {
   /** Accepted keywords/phrases (lowercase) for short-problem answers, plus optional MCQ fallback */
   acceptedAnswers?: string[];
   reviewStatus: 'authored' | 'draft-kicd-review';
+  /** Approximate 1–4 level used to adapt selection and score the response. */
+  difficulty?: number;
 }
 
 export interface DiscoveryHarbourQuestPack {
@@ -591,10 +593,24 @@ export const DISCOVERY_HARBOUR_QUEST: DiscoveryHarbourQuestPack = {
 export function buildQuestPackFromPool(
   subjectId: SubjectId,
   islandId: string,
-  pool: CurriculumQuestion[]
+  pool: CurriculumQuestion[],
+  adaptive?: { targetDifficulty: number; reviewObjectiveIds: string[] }
 ): DiscoveryHarbourQuestPack | null {
   if (islandId === 'harbour' && subjectId === 'science') {
-    return DISCOVERY_HARBOUR_QUEST;
+    if (!adaptive) return DISCOVERY_HARBOUR_QUEST;
+    const reviews = new Set(adaptive.reviewObjectiveIds);
+    const checkpointDifficulty: Record<QuestCheckpointId, number> = {
+      'trail-gate': 1, 'puzzle-ruins': 2, 'guardian-bridge': 3, 'final-crate': 4,
+    };
+    const personalize = (items: QuestActivityItem[]) => items
+      .map(item => ({ ...item, difficulty: item.difficulty ?? checkpointDifficulty[item.checkpointId] }))
+      .sort((a, b) => Number(reviews.has(b.objectiveId)) - Number(reviews.has(a.objectiveId)));
+    return {
+      ...DISCOVERY_HARBOUR_QUEST,
+      checkpoints: Object.fromEntries(Object.entries(DISCOVERY_HARBOUR_QUEST.checkpoints)
+        .map(([checkpoint, items]) => [checkpoint, personalize(items)])) as Record<QuestCheckpointId, QuestActivityItem[]>,
+      retryPool: personalize(DISCOVERY_HARBOUR_QUEST.retryPool),
+    };
   }
   if (pool.length === 0) return null;
 
@@ -617,21 +633,34 @@ export function buildQuestPackFromPool(
     reviewStatus: 'authored',
   });
 
-  const sorted = [...pool].sort((a, b) => a.difficulty - b.difficulty);
-  const pick = (arr: CurriculumQuestion[], count: number, cp: QuestCheckpointId) =>
-    Array.from({ length: count }, (_, i) => toItem(arr[i % arr.length], cp, String(i)));
+  const target = adaptive?.targetDifficulty ?? 2;
+  const reviewIds = new Set(adaptive?.reviewObjectiveIds ?? []);
+  const pick = (arr: CurriculumQuestion[], count: number, cp: QuestCheckpointId) => {
+    const candidates = [...arr].sort((a, b) => {
+      const aReview = reviewIds.has(a.objectiveId) ? -1.5 : 0;
+      const bReview = reviewIds.has(b.objectiveId) ? -1.5 : 0;
+      const aDistance = Math.abs(a.difficulty - target);
+      const bDistance = Math.abs(b.difficulty - target);
+      return (aDistance + aReview) - (bDistance + bReview) || a.difficulty - b.difficulty;
+    });
+    return Array.from({ length: count }, (_, i) => {
+      // Select a spread around the target instead of repeating the same first item.
+      const question = candidates[i % candidates.length];
+      return { ...toItem(question, cp, String(i)), difficulty: question.difficulty };
+    });
+  };
 
   return {
     subjectId,
     islandId,
     reviewNote: 'Auto-mapped from existing curriculum bank. Add custom ordering/matching items to expand.',
     checkpoints: {
-      'trail-gate': pick(sorted, 4, 'trail-gate'),
-      'puzzle-ruins': pick([...sorted].reverse(), 4, 'puzzle-ruins'),
-      'guardian-bridge': pick([...sorted].reverse(), 5, 'guardian-bridge'),
-      'final-crate': pick(sorted, 5, 'final-crate'),
+      'trail-gate': pick(pool, 4, 'trail-gate'),
+      'puzzle-ruins': pick(pool, 4, 'puzzle-ruins'),
+      'guardian-bridge': pick(pool, 5, 'guardian-bridge'),
+      'final-crate': pick(pool, 5, 'final-crate'),
     },
-    retryPool: pick(sorted, 4, 'final-crate'),
+    retryPool: pick(pool, 4, 'final-crate'),
   };
 }
 
