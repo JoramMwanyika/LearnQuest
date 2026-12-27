@@ -94,23 +94,28 @@ export function pickNaturalVoice(lang: Language): SpeechSynthesisVoice | null {
 
 /**
  * Configures a SpeechSynthesisUtterance with strictly English or Kiswahili voice/locale.
+ * Returns `true` when an appropriate voice was found and applied, or `false` if none
+ * is installed (so callers can warn the user instead of letting the browser speak in
+ * an unrelated language).
  */
 export function applyVoiceToUtterance(
   utterance: SpeechSynthesisUtterance,
   lang: Language,
   options?: { rate?: number; pitch?: number }
-): void {
+): boolean {
   const chosenVoice = pickNaturalVoice(lang);
   const targetLocale = getSpeechLocale(lang);
 
-  if (chosenVoice) {
-    utterance.voice = chosenVoice;
-    utterance.lang = lang === 'sw' && !isSwahiliVoice(chosenVoice) ? targetLocale : chosenVoice.lang;
-  } else {
-    utterance.voice = null;
-    utterance.lang = targetLocale;
-  }
-
   if (options?.rate !== undefined) utterance.rate = options.rate;
   if (options?.pitch !== undefined) utterance.pitch = options.pitch;
+
+  if (!chosenVoice) {
+    utterance.voice = null;
+    utterance.lang = targetLocale;
+    return false;
+  }
+
+  utterance.voice = chosenVoice;
+  utterance.lang = lang === 'sw' && !isSwahiliVoice(chosenVoice) ? targetLocale : chosenVoice.lang;
+  return true;
 }
