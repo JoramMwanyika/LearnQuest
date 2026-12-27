@@ -599,7 +599,9 @@ export default function App() {
       pitch: language === 'sw' ? 1.0 : 1.02,
     });
     if (!hasRequestedVoice) {
-      setToast('Hakuna sauti ya Kiswahili kwenye kifaa hiki. Ongeza sauti ya Kiswahili kwenye mipangilio ya usemi ya kifaa.');
+      setToast(language === 'sw'
+        ? 'Hakuna sauti ya Kiswahili kwenye kifaa hiki. Ongeza sauti ya Kiswahili kwenye mipangilio ya usemi ya kifaa.'
+        : 'No English voice is available in this browser. Add an English voice in your device speech settings.');
       return;
     }
     window.speechSynthesis.speak(utterance);

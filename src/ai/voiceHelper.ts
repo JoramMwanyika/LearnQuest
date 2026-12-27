@@ -56,19 +56,13 @@ export function pickNaturalVoice(lang: Language): SpeechSynthesisVoice | null {
     );
   }
 
-  const preferred = [
-    /en-ke/i,
-    /google uk english female/i,
-    /samantha/i,
-    /aria/i,
-    /jenny/i,
-    /natural/i,
-  ];
+  const englishVoices = voices.filter(v => /^en([_-]|$)/i.test(v.lang.trim()));
+  const preferred = [/en-ke/i, /en-gb/i, /en-us/i, /google uk english female/i, /samantha/i, /aria/i, /jenny/i, /natural/i];
   for (const pattern of preferred) {
-    const match = voices.find(v => pattern.test(v.name) || pattern.test(v.lang.replace('_', '-')));
+    const match = englishVoices.find(v => pattern.test(v.lang.replace('_', '-')) || pattern.test(v.name));
     if (match) return match;
   }
-  return voices.find(v => v.lang.toLowerCase().startsWith('en')) ?? voices[0] ?? null;
+  return englishVoices[0] ?? null;
 }
 
 /**
@@ -90,9 +84,11 @@ export function applyVoiceToUtterance(
       /swahili|kiswahili/i.test(chosenVoice.name)
     : false;
 
-  // A language tag alone cannot turn a voice into the requested language. Do
-  // not let the OS silently choose its default (which may be Chinese on phones).
+  // A locale tag cannot make another language voice speak the requested
+  // language. Never let the browser silently choose its default voice.
   if (lang === 'sw' && !isSwVoice) return false;
+  const isEnglishVoice = chosenVoice ? /^en([_-]|$)/i.test(chosenVoice.lang.trim()) : false;
+  if (lang === 'en' && !isEnglishVoice) return false;
 
   if (chosenVoice) {
     utterance.voice = chosenVoice;

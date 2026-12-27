@@ -365,7 +365,7 @@ export function useKitoConversation({
           setNotice(
             lang === 'sw'
               ? 'Hakuna sauti ya Kiswahili kwenye kifaa hiki. Ongeza sauti ya Kiswahili kwenye mipangilio ya usemi ya kifaa.'
-              : 'No matching speech voice is installed on this device.'
+              : 'No English voice is installed on this device. Add one in speech settings; Kito will not switch to another language.'
           );
           resumeAfterSpeaking();
           return;
