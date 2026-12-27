@@ -11,6 +11,12 @@ import {
   type VoiceTurnState,
 } from '../ai/kitoConversation';
 
+import {
+  applyVoiceToUtterance,
+  getSpeechLocale,
+  primeSpeechVoices,
+} from '../ai/voiceHelper';
+
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
   confidence: number;
@@ -57,37 +63,6 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
     webkitSpeechRecognition?: SpeechRecognitionCtor;
   };
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
-}
-
-function pickNaturalVoice(lang: 'en' | 'sw'): SpeechSynthesisVoice | null {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices();
-  if (!voices.length) return null;
-
-  if (lang === 'sw') {
-    return (
-      voices.find(v => v.lang.toLowerCase().startsWith('sw')) ??
-      voices.find(v => v.lang.toLowerCase().includes('en-ke')) ??
-      voices.find(v => v.lang.toLowerCase().startsWith('en')) ??
-      null
-    );
-  }
-
-  const preferred = [
-    /google uk english female/i,
-    /samantha/i,
-    /aria/i,
-    /jenny/i,
-    /natural/i,
-    /en-ke/i,
-    /en-gb/i,
-    /en-us/i,
-  ];
-  for (const pattern of preferred) {
-    const match = voices.find(v => pattern.test(v.name) || pattern.test(v.lang));
-    if (match) return match;
-  }
-  return voices.find(v => v.lang.toLowerCase().startsWith('en')) ?? voices[0] ?? null;
 }
 
 function makeId(prefix: string): string {
@@ -379,12 +354,11 @@ export function useKitoConversation({
         const chunk = chunks[idx];
         const utterance = new SpeechSynthesisUtterance(chunk.text);
         const lang = contextRef.current.language;
-        utterance.lang = lang === 'sw' ? 'sw-KE' : 'en-KE';
-        utterance.rate = Math.max(0.88, Math.min(1.08, 0.98 + (chunk.rateOffset ?? 0)));
-        utterance.pitch = 1.03;
-
-        const chosenVoice = pickNaturalVoice(lang);
-        if (chosenVoice) utterance.voice = chosenVoice;
+        const baseRate = lang === 'sw' ? 0.94 : 0.98;
+        applyVoiceToUtterance(utterance, lang, {
+          rate: Math.max(0.86, Math.min(1.08, baseRate + (chunk.rateOffset ?? 0))),
+          pitch: lang === 'sw' ? 1.0 : 1.03,
+        });
 
         utterance.onend = () => {
           if (myGen !== speechGenRef.current || !isOpenRef.current) return;
@@ -601,7 +575,7 @@ export function useKitoConversation({
             return;
           }
           try {
-            rec.lang = contextRef.current.language === 'sw' ? 'sw-KE' : 'en-KE';
+            rec.lang = getSpeechLocale(contextRef.current.language);
             rec.start();
           } catch {
             // Safe to ignore InvalidStateError
@@ -620,7 +594,7 @@ export function useKitoConversation({
     const rec = ensureRecognition();
     if (!rec) return;
     shouldRestartRecRef.current = true;
-    rec.lang = contextRef.current.language === 'sw' ? 'sw-KE' : 'en-KE';
+    rec.lang = getSpeechLocale(contextRef.current.language);
     if (!recognitionActiveRef.current) {
       try {
         rec.start();
@@ -725,6 +699,7 @@ export function useKitoConversation({
 
     if (sessionStartedRef.current) return;
     sessionStartedRef.current = true;
+    primeSpeechVoices();
     setNotice('');
     wasJustInterruptedRef.current = false;
     lastInterruptedTextRef.current = undefined;

@@ -10,6 +10,7 @@ import { Hub } from 'aws-amplify/utils';
 import { labels } from './content';
 import { expandedIslandSets, expandedSubjects as subjects, localLessons } from './curriculum';
 import { getOfflineHint, getQuestionTutorHint } from './ai/tutor';
+import { applyVoiceToUtterance, primeSpeechVoices } from './ai/voiceHelper';
 import {
   DEFAULT_INVENTORY,
   getLocalStats,
@@ -586,10 +587,13 @@ export default function App() {
       setToast('Audio guidance is not supported by this browser.');
       return;
     }
+    primeSpeechVoices();
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language === 'sw' ? 'sw-KE' : 'en-KE';
-    utterance.rate = 0.9;
+    applyVoiceToUtterance(utterance, language, {
+      rate: language === 'sw' ? 0.92 : 0.94,
+      pitch: language === 'sw' ? 1.0 : 1.02,
+    });
     window.speechSynthesis.speak(utterance);
   }
 
