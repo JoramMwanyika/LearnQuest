@@ -1,8 +1,10 @@
 import type { IslandArt } from './types';
 import { NUMBER_DOCK_ART } from './numberDockArt';
+import { FRACTION_FALLS_ART } from './fractionFallsArt';
 
 const ISLAND_ART_REGISTRY: Partial<Record<string, IslandArt>> = {
   'number-dock': NUMBER_DOCK_ART,
+  'fraction-falls': FRACTION_FALLS_ART,
 };
 
 /**
