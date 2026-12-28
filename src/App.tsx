@@ -765,12 +765,24 @@ export default function App() {
     if (stepSolved) return;
     setStepSolved(true);
     setWrongAttemptsOnStep(0);
+    const prevTier = adaptiveProfile.tier;
     const updatedAdaptive = recordAdaptiveOutcome(subject, {
       correct: true, attemptsUsed: wrongAttemptsOnStep + 1,
       difficulty: activeActivity?.difficulty ?? ({ 'trail-gate': 1, 'puzzle-ruins': 2, 'guardian-bridge': 3, 'final-crate': 4 }[activeCheckpoint]),
       objectiveId: activeActivity?.objectiveId, topic: activeActivity?.topic, kind: activeActivity?.kind,
     });
     setAdaptiveProfile(updatedAdaptive);
+    if (updatedAdaptive.tier !== prevTier) {
+      setToast(
+        updatedAdaptive.tier === 'challenge'
+          ? language === 'sw'
+            ? 'Hongera! Umefungua Kiwango cha Juu (Challenge Tier)!'
+            : 'Level up! You moved up to Challenge Tier!'
+          : language === 'sw'
+            ? `Kiwango kimebadilika: ${getAdaptiveBadgeLabel(updatedAdaptive.tier, true)}`
+            : `Pace adjusted to ${getAdaptiveBadgeLabel(updatedAdaptive.tier, false)}`
+      );
+    }
     const nextCorrect = stepCorrectCount + 1;
     setStepCorrectCount(nextCorrect);
 
@@ -2054,7 +2066,15 @@ export default function App() {
                       {language === 'sw' ? 'Swali' : 'Question'} {missionStep + 1} / {activeActivities.length}
                     </span>
                     <div><i style={{ width: `${((missionStep + 1) / Math.max(1, activeActivities.length)) * 100}%` }}/></div>
-                    <b>{getAdaptiveBadgeLabel(adaptiveProfile.tier, language === 'sw')}</b>
+                    <b
+                      title={
+                        language === 'sw'
+                          ? `Alama ya uwezo: ${adaptiveProfile.abilityScore}/100 · Mfululizo: ${adaptiveProfile.streak}`
+                          : `Ability: ${adaptiveProfile.abilityScore}/100 · Streak: ${adaptiveProfile.streak}`
+                      }
+                    >
+                      {getAdaptiveBadgeLabel(adaptiveProfile.tier, language === 'sw')} · {adaptiveProfile.abilityScore}
+                    </b>
                   </div>
 
                   <h3>{activeActivityText?.prompt}</h3>

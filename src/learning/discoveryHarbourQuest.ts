@@ -599,12 +599,25 @@ export function buildQuestPackFromPool(
   if (islandId === 'harbour' && subjectId === 'science') {
     if (!adaptive) return DISCOVERY_HARBOUR_QUEST;
     const reviews = new Set(adaptive.reviewObjectiveIds);
+    const target = adaptive.targetDifficulty;
     const checkpointDifficulty: Record<QuestCheckpointId, number> = {
       'trail-gate': 1, 'puzzle-ruins': 2, 'guardian-bridge': 3, 'final-crate': 4,
     };
     const personalize = (items: QuestActivityItem[]) => items
-      .map(item => ({ ...item, difficulty: item.difficulty ?? checkpointDifficulty[item.checkpointId] }))
-      .sort((a, b) => Number(reviews.has(b.objectiveId)) - Number(reviews.has(a.objectiveId)));
+      .map((item, idx) => ({
+        ...item,
+        difficulty: item.difficulty ?? checkpointDifficulty[item.checkpointId],
+        _idx: idx,
+      }))
+      .sort((a, b) => {
+        const reviewDiff = Number(reviews.has(b.objectiveId)) - Number(reviews.has(a.objectiveId));
+        if (reviewDiff !== 0) return reviewDiff;
+        const distDiff = Math.abs(a.difficulty - target) - Math.abs(b.difficulty - target);
+        if (distDiff !== 0) return distDiff;
+        // Preserve authored order for ties (e.g., Trail Gate warm-up progression)
+        return a._idx - b._idx;
+      })
+      .map(({ _idx: _ignored, ...rest }) => rest);
     return {
       ...DISCOVERY_HARBOUR_QUEST,
       checkpoints: Object.fromEntries(Object.entries(DISCOVERY_HARBOUR_QUEST.checkpoints)
