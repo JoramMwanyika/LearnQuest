@@ -933,6 +933,27 @@ export function buildQuestPackFromPool(
   };
 }
 
+/**
+ * Strict exact-match grader for typed (`short-problem`) answers.
+ * Trims spaces and strips common trailing/leading units (e.g. `cm`, `m³`, `ksh`, `°c`, `k`)
+ * so `"12345"` or `"not 5"` never falsely matches `"5"`.
+ */
+export function normalizeShortAnswer(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/,/g, '')
+    .replace(/^ksh\s*/i, '')
+    .replace(/\s*(cm³|cm²|cm|m³|m²|m|dm|hm|km\/h|km|m\/s|°c|°|deg(?:rees)?|k|packs?|vifurushi|min(?:utes?)?|dakika|stars?|nyota|books?|vitabu|trees?|miti|items?|vitu|litres?|lita|%)\s*$/i, '')
+    .trim();
+}
+
+export function matchesExactShortAnswer(input: string, acceptedAnswers: string[]): boolean {
+  const normInput = normalizeShortAnswer(input);
+  if (!normInput) return false;
+  return acceptedAnswers.some(ans => normalizeShortAnswer(ans) === normInput);
+}
+
 export function getActivityText(item: QuestActivityItem, lang: Language) {
   const sw = lang === 'sw';
   return {

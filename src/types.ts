@@ -66,6 +66,10 @@ export interface IslandQuestProgress {
   requeuedTopics?: string[];
   /** Active attempt ID for once-only adaptive recording (same on reload, new on retry) */
   questAttemptId?: string;
+  /** Persistent list of question IDs already seen in this island quest (survives reload & retries) */
+  seenQuestionIds?: string[];
+  /** Locked set of 5 crate retry question IDs so Retry does not shift on tap or reload */
+  lockedRetryIds?: string[];
   /** Idempotent transaction key for one-time crate reward grant */
   crateTransactionId?: string;
   crateOpened: boolean;

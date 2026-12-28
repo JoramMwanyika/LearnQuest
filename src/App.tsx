@@ -65,6 +65,7 @@ import {
 import {
   buildQuestPackFromPool,
   getActivityText,
+  matchesExactShortAnswer,
   shuffleActivityOptions,
   type QuestActivityItem,
 } from './learning/discoveryHarbourQuest';
@@ -131,7 +132,7 @@ function LearnQuestCrest({ tagline, onClick }: { tagline: string; onClick?: () =
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('welcome');
-  const [subject, setSubject] = useState<SubjectId>('science');
+  const [subject, setSubject] = useState<SubjectId>('maths');
   const [grade, setGrade] = useState(7);
   const [language, setLanguage] = useState<Language>('en');
   const [selected, setSelected] = useState<Island | null>(null);
@@ -178,6 +179,7 @@ export default function App() {
   const [crateRetryRound, setCrateRetryRound] = useState(0);
   const [failedCrateIds, setFailedCrateIds] = useState<string[]>([]);
   const [seenQuestionIdsInQuest, setSeenQuestionIdsInQuest] = useState<string[]>([]);
+  const [lockedRetryActivities, setLockedRetryActivities] = useState<QuestActivityItem[] | null>(null);
   const [shortInput, setShortInput] = useState('');
   const [crateFailedSummary, setCrateFailedSummary] = useState<string[] | null>(null);
   const [crateReady, setCrateReady] = useState(false);
@@ -495,9 +497,10 @@ export default function App() {
     setStepCorrectCount(existingQuest?.checkpointCorrect ?? 0);
     setMissedTopicsThisRun(existingQuest?.crateMissedTopics ?? []);
     setCrateFailedSummary(null);
-    setCrateRetryRound(0);
+    setCrateRetryRound(existingQuest?.lockedRetryIds?.length ? 1 : 0);
     setFailedCrateIds([]);
-    setSeenQuestionIdsInQuest([]);
+    setSeenQuestionIdsInQuest(existingQuest?.seenQuestionIds ?? []);
+    setLockedRetryActivities(null);
     setShortInput('');
     setCrateReady(Boolean(existingQuest?.crateOpened));
     setHint('');
@@ -669,18 +672,39 @@ export default function App() {
       targetDifficulty: getTargetDifficultyForTier(adaptivePlanProfile.tier),
       reviewObjectiveIds: getReviewObjectiveIds(adaptivePlanProfile),
       shuffleSeed: crateRetryRound + questionRound,
-      excludeCrateIds: seenQuestionIdsInQuest.length > 0 ? seenQuestionIdsInQuest : failedCrateIds,
+      excludeCrateIds: failedCrateIds,
     }) : null),
-    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound, failedCrateIds, seenQuestionIdsInQuest]
+    // NOTE: intentionally exclude `seenQuestionIdsInQuest` so tapping an option never re-shuffles the active quest!
+    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound, failedCrateIds]
   );
+
+  // If the learner reloaded mid-retry, reconstruct the locked 5 retry items from Dexie IDs
+  const resolvedRetryActivities = useMemo(() => {
+    if (lockedRetryActivities && lockedRetryActivities.length > 0) return lockedRetryActivities;
+    if (!questPack || !selected) return null;
+    const savedIds = questProgressMap[selected.id]?.lockedRetryIds;
+    if (!savedIds || savedIds.length === 0) return null;
+    const allItems = [
+      ...(questPack.tierPools?.[adaptivePlanProfile.tier] ?? []),
+      ...questPack.retryPool,
+      ...questPack.checkpoints['final-crate'],
+    ];
+    const matched = savedIds
+      .map(id => allItems.find(item => item.id === id))
+      .filter((x): x is QuestActivityItem => Boolean(x));
+    return matched.length > 0 ? matched.slice(0, 5) : null;
+  }, [lockedRetryActivities, questPack, selected, questProgressMap, adaptivePlanProfile.tier]);
 
   const baseActiveActivities: QuestActivityItem[] = useMemo(() => {
     if (!questPack) return [];
+    if (activeCheckpoint === 'final-crate' && resolvedRetryActivities && resolvedRetryActivities.length > 0) {
+      return resolvedRetryActivities.slice(0, 5);
+    }
     if (activeCheckpoint === 'final-crate' && crateRetryRound > 0 && questPack.retryPool.length > 0) {
       return questPack.retryPool.slice(0, 5);
     }
     return questPack.checkpoints[activeCheckpoint] ?? [];
-  }, [questPack, activeCheckpoint, crateRetryRound]);
+  }, [questPack, activeCheckpoint, crateRetryRound, resolvedRetryActivities]);
 
   const activeActivities: QuestActivityItem[] = useMemo(
     () => baseActiveActivities.map((item, idx) => activityOverrides[idx] ?? item),
@@ -748,6 +772,7 @@ export default function App() {
     setCrateRetryRound(0);
     setFailedCrateIds([]);
     setSeenQuestionIdsInQuest([]);
+    setLockedRetryActivities(null);
     setShortInput('');
     setActivityOverrides({});
     if (id === 'guardian-bridge') {
@@ -809,9 +834,10 @@ export default function App() {
     setStepCorrectCount(resumeSameActive ? existingQuest.checkpointCorrect ?? 0 : 0);
     setMissedTopicsThisRun(resumeSameActive ? existingQuest.crateMissedTopics ?? [] : []);
     setCrateFailedSummary(null);
-    setCrateRetryRound(0);
+    setCrateRetryRound(existingQuest?.lockedRetryIds?.length ? 1 : 0);
     setFailedCrateIds([]);
-    setSeenQuestionIdsInQuest([]);
+    setSeenQuestionIdsInQuest(existingQuest?.seenQuestionIds ?? []);
+    setLockedRetryActivities(null);
     setShortInput('');
     if (checkpointId === 'guardian-bridge') {
       setGuardianHits(resumeSameActive ? existingQuest.checkpointCorrect ?? 0 : 0);
@@ -1010,9 +1036,9 @@ export default function App() {
 
   function handleCheckShortProblem() {
     if (!activeActivity || stepSolved || wrongAttemptsOnStep >= 2) return;
-    const val = shortInput.trim().toLowerCase();
+    const val = shortInput;
     const accepted = activeActivity.acceptedAnswers ?? [];
-    if (accepted.some(a => val.includes(a))) {
+    if (matchesExactShortAnswer(val, accepted)) {
       setAnswer(activeActivity.correctAnswer ?? 0);
       markCurrentActivityCorrect();
     } else {
@@ -2097,16 +2123,39 @@ export default function App() {
                   className="primary-button"
                   onClick={() => {
                     const liveProf = adaptiveMap[subject] ?? adaptiveProfile;
+                    const allSeen = new Set<string>([
+                      ...(activeQuestProgress.seenQuestionIds ?? []),
+                      ...seenQuestionIdsInQuest,
+                      ...activeActivities.map(a => a.id),
+                    ]);
+                    // Build & lock the 5 retry questions ONCE excluding every seen ID
+                    const nextRetryPack = selected
+                      ? buildQuestPackFromPool(subject, selected.id, fullIslandPool, {
+                          targetTier: liveProf.tier,
+                          targetDifficulty: getTargetDifficultyForTier(liveProf.tier),
+                          reviewObjectiveIds: getReviewObjectiveIds(liveProf),
+                          shuffleSeed: crateRetryRound + questionRound + 1,
+                          excludeCrateIds: [...allSeen],
+                        })
+                      : null;
+                    const lockedItems = nextRetryPack?.retryPool.slice(0, 5) ?? [];
+                    const lockedIds = lockedItems.map(i => i.id);
+                    const updatedSeen = [...new Set([...allSeen, ...lockedIds])];
+
                     setCrateFailedSummary(null);
                     setCrateRetryRound(r => r + 1);
+                    setSeenQuestionIdsInQuest(updatedSeen);
+                    setLockedRetryActivities(lockedItems.length > 0 ? lockedItems : null);
                     setActivityOverrides({});
                     setAdaptivePlanProfile(liveProf);
-                    // Retry gets a brand-new questAttemptId so once-only adaptive keys are fresh
+                    // Retry gets a brand-new questAttemptId + persists seen & locked IDs across reload
                     if (selected) {
                       const nextAttemptId = createQuestAttemptId(selected.id);
                       void updateQuestProgress({
                         ...activeQuestProgress,
                         questAttemptId: nextAttemptId,
+                        seenQuestionIds: updatedSeen,
+                        lockedRetryIds: lockedIds,
                         checkpointStep: 0,
                         checkpointCorrect: 0,
                         crateMissedTopics: [],

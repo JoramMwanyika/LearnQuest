@@ -18,23 +18,6 @@ export const subjects: {
   rewardGems: number;
 }[] = [
   {
-    id: 'science',
-    name: 'Integrated Science',
-    sw: 'Sayansi Jumuishi',
-    icon: '⚛️',
-    color: '#1b6be6',
-    accent: '#0d47ab',
-    description: 'Discover the wonders of our world!',
-    swDescription: 'Gundua maajabu ya dunia yetu!',
-    islandTitle: 'Discovery Island',
-    swIslandTitle: 'Kisiwa cha Ugunduzi',
-    aboutIsland: 'Discover the wonders of science! Learn about energy, electricity and the environment.',
-    swAboutIsland: 'Gundua maajabu ya sayansi! Jifunze kuhusu nishati, umeme na mazingira.',
-    badgeName: 'Science Badge',
-    rewardXp: 120,
-    rewardGems: 50
-  },
-  {
     id: 'maths',
     name: 'Mathematics',
     sw: 'Hisabati',
@@ -48,6 +31,23 @@ export const subjects: {
     aboutIsland: 'Master patterns, fractions, geometry and data puzzles across the Number Citadel.',
     swAboutIsland: 'Imarisha mifumo ya namba, sehemu, jiometri na takwimu katika Ngome ya Hesabu.',
     badgeName: 'Maths Badge',
+    rewardXp: 120,
+    rewardGems: 50
+  },
+  {
+    id: 'science',
+    name: 'Integrated Science',
+    sw: 'Sayansi Jumuishi',
+    icon: '⚛️',
+    color: '#1b6be6',
+    accent: '#0d47ab',
+    description: 'Discover the wonders of our world!',
+    swDescription: 'Gundua maajabu ya dunia yetu!',
+    islandTitle: 'Discovery Island',
+    swIslandTitle: 'Kisiwa cha Ugunduzi',
+    aboutIsland: 'Discover the wonders of science! Learn about energy, electricity and the environment.',
+    swAboutIsland: 'Gundua maajabu ya sayansi! Jifunze kuhusu nishati, umeme na mazingira.',
+    badgeName: 'Science Badge',
     rewardXp: 120,
     rewardGems: 50
   },
