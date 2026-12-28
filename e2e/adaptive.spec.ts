@@ -20,7 +20,24 @@ function findItemByPrompt(promptText: string) {
 
 const GENTLE_PROMPTS = new Set(NUMBER_DOCK_TIER_POOLS.gentle.map(q => q.prompt.trim()));
 
-test('2 wrong answers drop badge to Guided immediately, next TWO questions are Guided, and state persists on reload', async ({ page }) => {
+async function walkOffDockUntilInteract(
+  page: import('@playwright/test').Page,
+  actionBtn: import('@playwright/test').Locator
+) {
+  await page.keyboard.down('ArrowRight');
+  try {
+    await expect
+      .poll(async () => ((await actionBtn.textContent()) ?? '').trim(), {
+        timeout: 8_000,
+        intervals: [100, 150, 200],
+      })
+      .not.toMatch(/Board Sailboat|Sail Map/i);
+  } finally {
+    await page.keyboard.up('ArrowRight');
+  }
+}
+
+test('2 wrong answers drop badge to Guided immediately, reopen serves Guided without stale Standard, next TWO questions are Guided, and state persists on reload', async ({ page }) => {
   await page.goto('/');
 
   // Register a learner on a fresh device
@@ -39,11 +56,8 @@ test('2 wrong answers drop badge to Guided immediately, next TWO questions are G
   await actionBtn.click();
   await expect(page.locator('.ctrl-action-btn', { hasText: /Sail Map/i })).toBeVisible({ timeout: 10_000 });
 
-  // Step off the dock so the primary action button becomes Interact (not Board Sailboat), then open the Trail Gate modal
-  await page.keyboard.down('ArrowRight');
-  await page.waitForTimeout(700);
-  await page.keyboard.up('ArrowRight');
-  await expect(actionBtn).not.toContainText(/Board Sailboat/i, { timeout: 5_000 });
+  // Walk right until the primary action button leaves Board Sailboat/Sail Map state
+  await walkOffDockUntilInteract(page, actionBtn);
   await actionBtn.click();
 
   // Strictly assert the adaptive badge is visible and contains NO abilityScore number
@@ -77,11 +91,31 @@ test('2 wrong answers drop badge to Guided immediately, next TWO questions are G
   await expect(badge).toContainText(/Guided Tier/i);
   expect((await badge.textContent()) ?? '').not.toMatch(/\d/);
 
-  // Advance to Q2 -> must be from the Guided (`gentle`) pool
+  // Close the question card and reopen it -> BOTH badge AND question must be Guided (not stale Standard)
+  await page.locator('button[aria-label="Close"]').click();
+  await expect(badge).toBeHidden();
+  await actionBtn.click();
+  await expect(badge).toBeVisible();
+  await expect(badge).toContainText(/Guided Tier/i);
+  const reopenedPrompt = ((await questionHeading.textContent()) ?? '').trim();
+  expect(GENTLE_PROMPTS.has(reopenedPrompt)).toBe(true);
+
+  // Answer the reopened Guided question correctly and advance
+  const reopenedItem = findItemByPrompt(reopenedPrompt);
+  const reopenedCorrectText = reopenedItem.options![reopenedItem.correctAnswer!].trim();
+  for (let i = 0; i < (await optionButtons.count()); i += 1) {
+    const text = ((await optionButtons.nth(i).locator('.answer-text').textContent()) ?? '').trim();
+    if (text === reopenedCorrectText) {
+      await optionButtons.nth(i).click();
+      break;
+    }
+  }
+
   const nextBtn = page.locator('.lesson-clean-actions .primary-button');
   await expect(nextBtn).toBeEnabled();
   await nextBtn.click();
 
+  // Next question (Q2) -> must be from the Guided (`gentle`) pool
   const q2Prompt = ((await questionHeading.textContent()) ?? '').trim();
   expect(GENTLE_PROMPTS.has(q2Prompt)).toBe(true);
 
@@ -110,11 +144,10 @@ test('2 wrong answers drop badge to Guided immediately, next TWO questions are G
   await expect(reloadActionBtn).toBeVisible();
   await reloadActionBtn.click();
   await expect(page.locator('.ctrl-action-btn', { hasText: /Sail Map/i })).toBeVisible({ timeout: 10_000 });
-  await page.keyboard.down('ArrowRight');
-  await page.waitForTimeout(700);
-  await page.keyboard.up('ArrowRight');
-  await expect(reloadActionBtn).not.toContainText(/Board Sailboat/i, { timeout: 5_000 });
+  await walkOffDockUntilInteract(page, reloadActionBtn);
   await reloadActionBtn.click();
   await expect(page.locator('.adaptive-badge')).toBeVisible();
   await expect(page.locator('.adaptive-badge')).toContainText(/Guided Tier/i);
+  const reloadedPrompt = ((await page.locator('.lesson-clean-card h3').textContent()) ?? '').trim();
+  expect(GENTLE_PROMPTS.has(reloadedPrompt)).toBe(true);
 });

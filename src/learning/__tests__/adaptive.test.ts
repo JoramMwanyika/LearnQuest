@@ -260,6 +260,79 @@ describe('Number Dock Tier-Distinct Question Selection', () => {
     expect(shuffledPositions.size).toBeGreaterThanOrEqual(2);
   });
 
+  it('produces an unbiased distribution across all option positions (including index 0) over many seeds', () => {
+    const item = NUMBER_DOCK_TIER_POOLS.standard[0];
+    const len = item.options!.length;
+    const origCorrectEn = item.options![item.correctAnswer!];
+    const origCorrectSw = item.optionsSw![item.correctAnswer!];
+    const counts = Array.from({ length: len }, () => 0);
+    const totalSeeds = 1200;
+
+    for (let seed = 0; seed < totalSeeds; seed += 1) {
+      const shuffled = shuffleActivityOptions(item, seed);
+      expect(shuffled.options![shuffled.correctAnswer!]).toBe(origCorrectEn);
+      expect(shuffled.optionsSw![shuffled.correctAnswer!]).toBe(origCorrectSw);
+      counts[shuffled.correctAnswer!] += 1;
+    }
+
+    const expected = totalSeeds / len;
+    // Every position — including index 0 — should appear at roughly equal rates (within ±20% of expected)
+    for (let pos = 0; pos < len; pos += 1) {
+      expect(counts[pos]).toBeGreaterThan(expected * 0.8);
+      expect(counts[pos]).toBeLessThan(expected * 1.2);
+    }
+  });
+
+  it('rebuilding a checkpoint pack from the current tier after a drop serves Guided questions without re-counting answered keys', async () => {
+    await db.adaptiveProfiles.clear();
+    await db.adaptiveRecordedKeys.clear();
+
+    const attemptId = createQuestAttemptId('number-dock');
+    const startProf = createDefaultAdaptiveProfile('maths');
+    expect(startProf.tier).toBe('standard');
+
+    const standardPack = buildQuestPackFromPool('maths', 'number-dock', [], {
+      targetTier: startProf.tier,
+      targetDifficulty: 2,
+      reviewObjectiveIds: [],
+      shuffleSeed: 1,
+    })!;
+    const firstQuestion = standardPack.checkpoints['trail-gate'][0];
+    const firstKey = makeAdaptiveRecordKey(attemptId, 'trail-gate', firstQuestion.id);
+
+    // 2 wrong tries on Q1 drop tier to gentle and claim the once-only key
+    const claimedFirst = await claimAdaptiveRecordKey(firstKey, 'maths', attemptId);
+    expect(claimedFirst).toBe(true);
+    const { profile: droppedProf } = applyAdaptiveOutcome(startProf, {
+      correct: false,
+      attemptsUsed: 2,
+      difficulty: 2,
+      objectiveId: firstQuestion.objectiveId,
+      recordKey: firstKey,
+    });
+    expect(droppedProf.tier).toBe('gentle');
+    await saveAdaptiveProfile(droppedProf);
+
+    // Close & reopen checkpoint: reload current tier from Dexie and rebuild pack
+    const reopenedProf = await loadAdaptiveProfile('maths');
+    expect(reopenedProf.tier).toBe('gentle');
+
+    const reopenedPack = buildQuestPackFromPool('maths', 'number-dock', [], {
+      targetTier: reopenedProf.tier,
+      targetDifficulty: 1,
+      reviewObjectiveIds: [],
+      shuffleSeed: 2,
+    })!;
+    const gentleIds = new Set(NUMBER_DOCK_TIER_POOLS.gentle.map(q => q.id));
+    for (const q of reopenedPack.checkpoints['trail-gate']) {
+      expect(gentleIds.has(q.id)).toBe(true);
+    }
+
+    // Attempting to re-record the already-answered Q1 key on reopen is blocked
+    expect(await claimAdaptiveRecordKey(firstKey, 'maths', attemptId)).toBe(false);
+    expect(reopenedProf.evidence).toHaveLength(1);
+  });
+
   it('replaces ALL remaining unanswered questions on both drop AND promotion while keeping length', () => {
     const tierPools = getTierPoolsForIsland('maths', 'number-dock')!;
 

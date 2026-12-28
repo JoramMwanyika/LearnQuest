@@ -460,6 +460,8 @@ export default function App() {
     const startCp: QuestCheckpointId = existingQuest?.crateOpened
       ? 'final-crate'
       : existingQuest?.currentCheckpoint ?? 'trail-gate';
+    const liveProf = adaptiveMap[subject] ?? adaptiveProfile;
+    setAdaptivePlanProfile(liveProf);
     setSelected(island);
     setBoatIsland(island.id);
     setActivePlayIsland(island);
@@ -483,7 +485,7 @@ export default function App() {
     setQuestionSource('bank');
     setQuestionRound(r => r + 1);
     setShowLesson(true);
-  }, [questProgressMap]);
+  }, [questProgressMap, adaptiveMap, adaptiveProfile, subject]);
 
   const handleModeChange = useCallback((mode: 'sailing' | 'island', island: Island) => {
     setPlayMode(mode);
@@ -709,6 +711,8 @@ export default function App() {
   }
 
   function selectCheckpoint(id: QuestCheckpointId) {
+    const liveProf = adaptiveMap[subject] ?? adaptiveProfile;
+    setAdaptivePlanProfile(liveProf);
     setActiveCheckpoint(id);
     setMissionStep(0);
     setAnswer(null);
@@ -758,30 +762,35 @@ export default function App() {
   }
 
   const openCheckpoint = useCallback((island: Island, checkpointId: QuestCheckpointId) => {
+    const existingQuest = questProgressMap[island.id];
+    const resumeSameActive =
+      existingQuest?.currentCheckpoint === checkpointId &&
+      !existingQuest.completedCheckpoints.includes(checkpointId);
+    const liveProf = adaptiveMap[subject] ?? adaptiveProfile;
+    setAdaptivePlanProfile(liveProf);
     setSelected(island);
     setBoatIsland(island.id);
     setActivePlayIsland(island);
     setActiveCheckpoint(checkpointId);
     setActivityOverrides({});
-    setMissionStep(0);
+    setMissionStep(resumeSameActive ? existingQuest.checkpointStep ?? 0 : 0);
     setAnswer(null);
     setHint('');
     setWrongAttemptsOnStep(0);
     setStepSolved(false);
-    setStepCorrectCount(0);
-    setMissedTopicsThisRun([]);
+    setStepCorrectCount(resumeSameActive ? existingQuest.checkpointCorrect ?? 0 : 0);
+    setMissedTopicsThisRun(resumeSameActive ? existingQuest.crateMissedTopics ?? [] : []);
     setCrateFailedSummary(null);
     setShortInput('');
     if (checkpointId === 'guardian-bridge') {
-      setGuardianHits(0);
+      setGuardianHits(resumeSameActive ? existingQuest.checkpointCorrect ?? 0 : 0);
       setGuardianShieldUp(false);
-      setGuardianShieldBroken(false);
-      setGuardianCombo(0);
+      setGuardianShieldBroken(resumeSameActive ? Boolean(existingQuest.guardianShieldBroken) : false);
+      setGuardianCombo(resumeSameActive ? existingQuest.guardianCombo ?? 0 : 0);
     }
-    const existingQuest = questProgressMap[island.id];
     setCrateReady(checkpointId === 'final-crate' && Boolean(existingQuest?.crateOpened));
     setShowLesson(true);
-  }, [questProgressMap]);
+  }, [questProgressMap, adaptiveMap, adaptiveProfile, subject]);
 
   const handleLockedGateHit = useCallback((_island: Island, checkpointId: QuestCheckpointId) => {
     const names: Record<QuestCheckpointId, string> = {

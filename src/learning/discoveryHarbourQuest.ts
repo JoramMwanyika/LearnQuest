@@ -82,18 +82,12 @@ export function shuffleActivityOptions(
     hash = (hash * 31 + item.id.charCodeAt(i)) >>> 0;
   }
 
-  // Build permutation [0..len-1] via seeded Fisher-Yates
+  // Build permutation [0..len-1] via unbiased seeded Fisher-Yates
   const perm = Array.from({ length: len }, (_, i) => i);
   for (let i = len - 1; i > 0; i -= 1) {
     hash = (hash * 1664525 + 1013904223) >>> 0;
     const j = hash % (i + 1);
     [perm[i], perm[j]] = [perm[j], perm[i]];
-  }
-
-  // Ensure the correct answer isn't always stuck at index 0
-  if (perm[0] === item.correctAnswer) {
-    const swapIdx = 1 + (hash % (len - 1));
-    [perm[0], perm[swapIdx]] = [perm[swapIdx], perm[0]];
   }
 
   const newOptions = perm.map(origIdx => en[origIdx]);
