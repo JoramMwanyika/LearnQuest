@@ -2,12 +2,19 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { Amplify } from 'aws-amplify';
 import { registerSW } from 'virtual:pwa-register';
-import outputs from '../amplify_outputs.json';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import './styles.css';
 
-Amplify.configure(outputs);
+// Load amplify_outputs.json only when present so a fresh clone runs locally without AWS.
+const amplifyModules = import.meta.glob<{ default: Parameters<typeof Amplify.configure>[0] }>(
+  '../amplify_outputs.json',
+  { eager: true }
+);
+const outputs = amplifyModules['../amplify_outputs.json']?.default;
+if (outputs) {
+  Amplify.configure(outputs);
+}
 
 // Keep installed PWAs and returning browsers in sync with new deployments.
 const updateSW = registerSW({
