@@ -5,6 +5,14 @@ import {
   drawStylisedIsland,
   getWorldMapIslandCoords,
 } from './worldMapArt';
+import {
+  EXPLORER_SPRITE_SHEET_URL,
+  ensureExplorerAnimations,
+  getIslandArt,
+  playExplorerAnim,
+  type IslandArt,
+} from './island';
+import { prefersReducedMotion } from './island/canvasArt';
 import type { Island, Language, PlayerInventoryState, QuestCheckpointId, StudentMasteryRecord, SubjectId } from '../types';
 import type { RewardGrantOutput } from './combat/RewardSystem';
 import { createBossForIsland } from './combat/BossController';
@@ -1728,8 +1736,10 @@ export class IslandExploreScene extends Phaser.Scene {
   private island!: Island;
   private islandIndex = 0;
   private design!: IslandDesign;
-  private alex!: Phaser.GameObjects.Image;
+  private alex!: Phaser.GameObjects.Sprite;
   private alexShadow!: Phaser.GameObjects.Ellipse;
+  private islandArt: IslandArt | null = null;
+  private reducedMotion = false;
   private kito!: Phaser.GameObjects.Image;
   private npc!: Phaser.GameObjects.Image;
   private questMark!: Phaser.GameObjects.Text;
@@ -1740,7 +1750,7 @@ export class IslandExploreScene extends Phaser.Scene {
     id: QuestCheckpointId;
     x: number;
     gateX?: number;
-    gateVisual?: Phaser.GameObjects.Rectangle;
+    gateVisual?: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Image;
     gateOpened?: boolean;
     badge: Phaser.GameObjects.Text;
     marker: Phaser.GameObjects.Arc;
@@ -1800,15 +1810,28 @@ export class IslandExploreScene extends Phaser.Scene {
     this.restoredKey = '';
   }
 
+  preload() {
+    if (EXPLORER_SPRITE_SHEET_URL && !this.textures.exists('explorer-custom-sheet')) {
+      this.load.spritesheet('explorer-custom-sheet', EXPLORER_SPRITE_SHEET_URL, {
+        frameWidth: 128,
+        frameHeight: 160,
+      });
+    }
+  }
+
   create() {
+    this.reducedMotion = prefersReducedMotion();
+    this.islandArt = getIslandArt(this.island.id);
     this.cameras.main.setBounds(0, 0, this.worldW, this.worldH);
     this.paintParallaxWorld();
     this.paintTerrainAndProps();
     this.buildExpeditionTrail();
     this.buildInteractiveEntities();
 
+    const exp = ensureExplorerAnimations(this);
     this.alexShadow = this.add.ellipse(195, 474, 48, 13, 0x0b2540, 0.34).setDepth(8);
-    this.alex = this.add.image(195, 430, 'alex-sprite').setDepth(9).setScale(1.06);
+    this.alex = this.add.sprite(195, 430, exp.textureKey, 0).setDepth(9).setOrigin(0.5, 0.535);
+    playExplorerAnim(this.alex, 'idle');
     this.kito = this.add.image(155, 290, 'kito-sprite').setDepth(10).setScale(0.95);
 
     this.cameras.main.startFollow(this.alex, true, 0.1, 0.1);
@@ -1865,7 +1888,28 @@ export class IslandExploreScene extends Phaser.Scene {
     this.world.onCollectibleChange?.(0, this.collectibles.length, 0);
   }
 
+  private getArtContext() {
+    return {
+      scene: this,
+      layout: this.design,
+      worldW: this.worldW,
+      worldH: this.worldH,
+      trailGroundY: this.trailGroundY,
+      stops: [
+        { id: 'trail-gate', x: 2040, gateX: 2170 },
+        { id: 'puzzle-ruins', x: 2410, gateX: 2540 },
+        { id: 'guardian-bridge', x: 2780, gateX: 2910 },
+        { id: 'final-crate', x: 3150 },
+      ],
+      reducedMotion: this.reducedMotion,
+    };
+  }
+
   private paintParallaxWorld() {
+    if (this.islandArt) {
+      this.islandArt.paintParallax(this.getArtContext());
+      return;
+    }
     const d = this.design;
 
     // Depth 0: Sky + Sun + Underwater Gradient
@@ -1983,6 +2027,10 @@ export class IslandExploreScene extends Phaser.Scene {
   }
 
   private paintTerrainAndProps() {
+    if (this.islandArt) {
+      this.islandArt.paintTerrain(this.getArtContext());
+      return;
+    }
     const g = this.add.graphics().setDepth(3);
     const d = this.design;
 
@@ -2218,7 +2266,10 @@ export class IslandExploreScene extends Phaser.Scene {
   private buildExpeditionTrail() {
     const gy = this.trailGroundY;
     const theme = getUniqueExtensionTheme(this.world.subject, this.island.id, this.islandIndex);
-    const g = this.add.graphics().setDepth(4);
+    if (this.islandArt) {
+      this.islandArt.paintTrail(this.getArtContext());
+    } else {
+      const g = this.add.graphics().setDepth(4);
 
     // Unique terrace & surface colors per subject + island
     g.fillStyle(theme.cliffColor, 1);
@@ -2284,6 +2335,7 @@ export class IslandExploreScene extends Phaser.Scene {
         ease: 'Sine.easeInOut',
       });
     }
+    }
 
     const stopDefs: { id: QuestCheckpointId; x: number; gateX?: number; label: string }[] = [
       { id: 'trail-gate', x: 2040, gateX: 2170, label: 'Trail Gate' },
@@ -2314,11 +2366,13 @@ export class IslandExploreScene extends Phaser.Scene {
         this.world.onCheckpointReached?.(this.island, def.id);
       });
 
-      let gateVisual: Phaser.GameObjects.Rectangle | undefined;
+      let gateVisual: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Image | undefined;
       if (def.gateX) {
-        gateVisual = this.add.rectangle(def.gateX, gy - 72, 22, 144, theme.gateColor, 0.96)
-          .setStrokeStyle(3, theme.gateTrim)
-          .setDepth(7);
+        gateVisual = this.islandArt
+          ? this.islandArt.createGateDoor(this, def.gateX, gy)
+          : this.add.rectangle(def.gateX, gy - 72, 22, 144, theme.gateColor, 0.96)
+              .setStrokeStyle(3, theme.gateTrim)
+              .setDepth(7);
       }
 
       this.questStops.push({
@@ -2432,12 +2486,16 @@ export class IslandExploreScene extends Phaser.Scene {
     // Moving Platforms (wind rafts, lifts, floating crates)
     d.movingPlatforms.forEach(mp => {
       const visual = this.add.container(mp.x, mp.y).setDepth(5);
-      const vg = this.add.graphics();
-      vg.fillStyle(mp.kind === 'crate' ? 0xc47e3c : 0x9e5d28, 1);
-      vg.fillRoundedRect(0, 0, mp.w, 18, 6);
-      vg.lineStyle(2.5, 0x5c300f, 1);
-      vg.strokeRoundedRect(0, 0, mp.w, 18, 6);
-      visual.add(vg);
+      if (this.islandArt) {
+        this.islandArt.paintMovingPlatform(this, visual, mp);
+      } else {
+        const vg = this.add.graphics();
+        vg.fillStyle(mp.kind === 'crate' ? 0xc47e3c : 0x9e5d28, 1);
+        vg.fillRoundedRect(0, 0, mp.w, 18, 6);
+        vg.lineStyle(2.5, 0x5c300f, 1);
+        vg.strokeRoundedRect(0, 0, mp.w, 18, 6);
+        visual.add(vg);
+      }
       this.movingRuntimes.push({ def: mp, x: mp.x, y: mp.y, prevX: mp.x, prevY: mp.y, visual });
     });
 
@@ -2691,20 +2749,11 @@ export class IslandExploreScene extends Phaser.Scene {
       this.vx = move * moveSpeed;
     }
 
-    if (move !== 0 && this.onGround) {
+    if (move !== 0) {
       this.alex.setFlipX(move < 0);
-      this.alex.setAngle(Phaser.Math.Linear(this.alex.angle, move * 5.5 + Math.sin(time / 75) * 2.5, 0.25));
-      this.alex.setScale(1.06 + Math.sin(time / 70) * 0.03, 1.06 - Math.sin(time / 70) * 0.03);
-    } else if (move !== 0) {
-      this.alex.setFlipX(move < 0);
-      this.alex.setAngle(Phaser.Math.Linear(this.alex.angle, move * 7, 0.2));
-    } else if (this.knockbackTimer <= 0) {
-      this.alex.setAngle(Phaser.Math.Linear(this.alex.angle, 0, 0.2));
-      this.alex.setScale(
-        Phaser.Math.Linear(this.alex.scaleX, 1.06, 0.16),
-        Phaser.Math.Linear(this.alex.scaleY, 1.06 + Math.sin(time / 420) * 0.018, 0.16)
-      );
     }
+    this.alex.setAngle(0);
+    this.alex.setScale(1, 1);
 
     const upHeld = Boolean(this.cursors?.up.isDown || this.wasd?.W.isDown || this.virtualInput.up);
     const downHeld = Boolean(this.cursors?.down.isDown || this.wasd?.S.isDown || this.virtualInput.down);
@@ -2825,6 +2874,17 @@ export class IslandExploreScene extends Phaser.Scene {
           this.onGround = false;
         }
       }
+    }
+
+    // Drive expressive 6-state explorer animation
+    if (this.onLadder) {
+      playExplorerAnim(this.alex, 'climb');
+    } else if (!this.onGround) {
+      playExplorerAnim(this.alex, this.vy < 0 ? 'jump' : 'fall');
+    } else if (Math.abs(move) > 0) {
+      playExplorerAnim(this.alex, 'walk');
+    } else {
+      playExplorerAnim(this.alex, 'idle');
     }
 
     if (this.wasd && Phaser.Input.Keyboard.JustDown(this.wasd.E)) {
