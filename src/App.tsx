@@ -7,7 +7,7 @@ import {
 import { Authenticator } from '@aws-amplify/ui-react';
 import { getCurrentUser } from 'aws-amplify/auth';
 import { Hub } from 'aws-amplify/utils';
-import { isIslandAvailable, isSubjectAvailable, labels } from './content';
+import { LESSON_TITLE_SW, isIslandAvailable, isSubjectAvailable, labels } from './content';
 import { expandedIslandSets, expandedSubjects as subjects, localLessons } from './curriculum';
 import { getOfflineHint, getQuestionTutorHint } from './ai/tutor';
 import { applyVoiceToUtterance, primeSpeechVoices } from './ai/voiceHelper';
@@ -176,6 +176,7 @@ export default function App() {
   const [missedTopicsThisRun, setMissedTopicsThisRun] = useState<string[]>([]);
   const [crateRetryRound, setCrateRetryRound] = useState(0);
   const [failedCrateIds, setFailedCrateIds] = useState<string[]>([]);
+  const [seenQuestionIdsInQuest, setSeenQuestionIdsInQuest] = useState<string[]>([]);
   const [shortInput, setShortInput] = useState('');
   const [crateFailedSummary, setCrateFailedSummary] = useState<string[] | null>(null);
   const [crateReady, setCrateReady] = useState(false);
@@ -493,6 +494,9 @@ export default function App() {
     setStepCorrectCount(existingQuest?.checkpointCorrect ?? 0);
     setMissedTopicsThisRun(existingQuest?.crateMissedTopics ?? []);
     setCrateFailedSummary(null);
+    setCrateRetryRound(0);
+    setFailedCrateIds([]);
+    setSeenQuestionIdsInQuest([]);
     setShortInput('');
     setCrateReady(Boolean(existingQuest?.crateOpened));
     setHint('');
@@ -664,9 +668,9 @@ export default function App() {
       targetDifficulty: getTargetDifficultyForTier(adaptivePlanProfile.tier),
       reviewObjectiveIds: getReviewObjectiveIds(adaptivePlanProfile),
       shuffleSeed: crateRetryRound + questionRound,
-      excludeCrateIds: failedCrateIds,
+      excludeCrateIds: seenQuestionIdsInQuest.length > 0 ? seenQuestionIdsInQuest : failedCrateIds,
     }) : null),
-    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound, failedCrateIds]
+    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound, failedCrateIds, seenQuestionIdsInQuest]
   );
 
   const baseActiveActivities: QuestActivityItem[] = useMemo(() => {
@@ -740,6 +744,9 @@ export default function App() {
     setStepCorrectCount(0);
     setMissedTopicsThisRun([]);
     setCrateFailedSummary(null);
+    setCrateRetryRound(0);
+    setFailedCrateIds([]);
+    setSeenQuestionIdsInQuest([]);
     setShortInput('');
     setActivityOverrides({});
     if (id === 'guardian-bridge') {
@@ -765,7 +772,7 @@ export default function App() {
     });
   }
 
-  function recordEffortAttempt(autoShowHint = false) {
+  function recordEffortAttempt(autoShowHint = false, customHint?: string) {
     if (!selected) return;
     const updated: IslandQuestProgress = {
       ...activeQuestProgress,
@@ -774,7 +781,9 @@ export default function App() {
       updatedAt: new Date().toISOString(),
     };
     void updateQuestProgress(updated);
-    if (autoShowHint && activeActivityText) {
+    if (customHint) {
+      setHint(customHint);
+    } else if (autoShowHint && activeActivityText) {
       setHint(activeActivityText.hint);
     }
   }
@@ -799,6 +808,9 @@ export default function App() {
     setStepCorrectCount(resumeSameActive ? existingQuest.checkpointCorrect ?? 0 : 0);
     setMissedTopicsThisRun(resumeSameActive ? existingQuest.crateMissedTopics ?? [] : []);
     setCrateFailedSummary(null);
+    setCrateRetryRound(0);
+    setFailedCrateIds([]);
+    setSeenQuestionIdsInQuest([]);
     setShortInput('');
     if (checkpointId === 'guardian-bridge') {
       setGuardianHits(resumeSameActive ? existingQuest.checkpointCorrect ?? 0 : 0);
@@ -817,7 +829,11 @@ export default function App() {
       'guardian-bridge': 'Guardian Bridge',
       'final-crate': 'Treasure Crate',
     };
-    setToast(`Complete ${names[checkpointId]} to open this gate!`);
+    setToast(
+      language === 'sw'
+        ? `Kamilisha ${names[checkpointId]} ili kufungua lango hili!`
+        : `Complete ${names[checkpointId]} to open this gate!`
+    );
   }, []);
 
   function recordAdaptiveDecisionOnce(params: {
@@ -907,10 +923,10 @@ export default function App() {
     })();
   }
 
-  function handleActivityMistake(activity: QuestActivityItem, nextWrongCount: number) {
+  function handleActivityMistake(activity: QuestActivityItem, nextWrongCount: number, customHint?: string) {
     setGuardianCombo(0);
     if (nextWrongCount === 1) {
-      recordEffortAttempt(true);
+      recordEffortAttempt(true, customHint);
       return;
     }
     // 2 wrong tries on one activity: IMMEDIATELY drop to Guided, record once, swap next question, show extra support!
@@ -919,7 +935,7 @@ export default function App() {
       ? missedTopicsThisRun
       : [...missedTopicsThisRun, topicName];
     setMissedTopicsThisRun(nextMissed);
-    setHint(getActivityText(activity, language).hint);
+    setHint(customHint ?? getActivityText(activity, language).hint);
     recordEffortAttempt(false);
     recordStepResultInDexie(missionStep, stepCorrectCount, 0, guardianShieldBroken, nextMissed);
     recordAdaptiveDecisionOnce({
@@ -951,13 +967,17 @@ export default function App() {
         shieldBrokenNow = true;
         setGuardianShieldBroken(true);
         setGuardianShieldUp(false);
-        setToast('Shield broken! Great strike!');
+        setToast(language === 'sw' ? 'Ngao imevunjika! Pigo zuri!' : 'Shield broken! Great strike!');
       } else {
         const nextHits = Math.min(activeActivities.length, guardianHits + 1);
         setGuardianHits(nextHits);
         if (nextHits === 2 && !guardianShieldBroken) {
           setGuardianShieldUp(true);
-          setToast('Guardian raised a shield! Next right answer breaks it!');
+          setToast(
+            language === 'sw'
+              ? 'Mlinzi ameinua ngao! Jibu sahihi lijalo litaivunja!'
+              : 'Guardian raised a shield! Next right answer breaks it!'
+          );
         }
       }
     }
@@ -968,16 +988,22 @@ export default function App() {
   function handleSelectOption(i: number) {
     if (!activeActivity || stepSolved || wrongAttemptsOnStep >= 2) return;
     setAnswer(i);
+    setSeenQuestionIdsInQuest(prev => (prev.includes(activeActivity.id) ? prev : [...prev, activeActivity.id]));
     if (i === activeActivity.correctAnswer) {
       markCurrentActivityCorrect();
     } else {
       const nextWrong = wrongAttemptsOnStep + 1;
       setWrongAttemptsOnStep(nextWrong);
       const misconceptionFb = activeActivity.wrongOptionFeedback?.[i];
-      if (misconceptionFb) {
-        setHint(language === 'sw' ? misconceptionFb.explanationSw : misconceptionFb.explanation);
+      const specificHint = misconceptionFb
+        ? language === 'sw'
+          ? misconceptionFb.explanationSw
+          : misconceptionFb.explanation
+        : undefined;
+      if (specificHint) {
+        setHint(specificHint);
       }
-      handleActivityMistake(activeActivity, nextWrong);
+      handleActivityMistake(activeActivity, nextWrong, specificHint);
     }
   }
 
@@ -1075,12 +1101,22 @@ export default function App() {
       setAiQuestions(batch.questions);
       setQuestionSource(batch.source);
       setMissionStep(0);
+      setStepCorrectCount(0);
+      setWrongAttemptsOnStep(0);
+      setStepSolved(false);
+      setMissedTopicsThisRun([]);
+      setActivityOverrides({});
+      setShortInput('');
       setAnswer(null);
       setHint('');
       setToast(
         batch.source === 'ai-live'
-          ? 'Fresh AI questions ready! Answers shuffled.'
-          : 'New randomized questions ready! Answers shuffled.'
+          ? language === 'sw'
+            ? 'Maswali mapya ya AI yako tayari!'
+            : 'Fresh AI questions ready! Answers shuffled.'
+          : language === 'sw'
+            ? 'Maswali mapya yako tayari!'
+            : 'New randomized questions ready! Answers shuffled.'
       );
     } finally {
       setIsGeneratingQuestions(false);
@@ -1107,13 +1143,19 @@ export default function App() {
 
     // Treasure Crate requires 4/5 correct to open!
     if (activeCheckpoint === 'final-crate' && stepCorrectCount < Math.min(4, total)) {
-      setFailedCrateIds(activeActivities.map(a => a.id));
+      const failedIds = activeActivities.map(a => a.id);
+      setFailedCrateIds(failedIds);
+      setSeenQuestionIdsInQuest(prev => [...new Set([...prev, ...failedIds])]);
       setCrateFailedSummary(
         missedTopicsThisRun.length > 0
           ? missedTopicsThisRun
           : activeActivities.map(a => getActivityText(a, language).topic).slice(0, 2)
       );
-      setToast(`You got ${stepCorrectCount}/${total}. Review the tips and retry for the key!`);
+      setToast(
+        language === 'sw'
+          ? `Umepata ${stepCorrectCount}/${total}. Pitia vidokezo na ujaribu tena!`
+          : `You got ${stepCorrectCount}/${total}. Review the tips and retry for the key!`
+      );
       return;
     }
 
@@ -1149,7 +1191,11 @@ export default function App() {
       setGuardianShieldBroken(false);
       setGuardianCombo(0);
       setCrateReady(false);
-      setToast(`Checkpoint cleared! Next stop unlocked.`);
+      setToast(
+        language === 'sw'
+          ? 'Kituo kimekamilika! Kituo kifuatacho kimefunguka.'
+          : `Checkpoint cleared! Next stop unlocked.`
+      );
       return;
     }
 
@@ -1509,7 +1555,7 @@ export default function App() {
                           return;
                         }
                         setGrade(g);
-                        setToast(`${t.gradeWord} ${g} selected!`);
+                        setToast(language === 'sw' ? `${t.gradeWord} ${g} limechaguliwa!` : `${t.gradeWord} ${g} selected!`);
                       }}
                     >
                       {g > 7 && <Lock size={14} className="grade-lock-icon" />}
@@ -1698,7 +1744,7 @@ export default function App() {
                 <div className="mission-hud-compact">
                   <span className="mission-hud-pill-label">
                     {playMode === 'sailing'
-                      ? 'Voyage'
+                      ? t.voyage
                       : `${Math.max(1, islands.findIndex(i => i.id === activePlayIsland.id) + 1)}/${islands.length}`}
                   </span>
                   <strong>{activePlayIsland.name}</strong>
@@ -1723,12 +1769,12 @@ export default function App() {
 
               <div className="hud-right-col">
                 <div className="subjects-hud">
-                  <button type="button" className="hud-counter-pill" onClick={() => setToast(`You have ${totalGems} Gems!`)}>
+                  <button type="button" className="hud-counter-pill" onClick={() => setToast(language === 'sw' ? `Una vito ${totalGems}!` : `You have ${totalGems} Gems!`)}>
                     <Gem size={20} fill="#be6bff" stroke="#5b1c99" strokeWidth={2} />
                     <b>{totalGems}</b>
                     <span className="hud-plus"><Plus size={13} strokeWidth={3} /></span>
                   </button>
-                  <button type="button" className="hud-counter-pill" onClick={() => setToast(`You have earned ${totalStarsEarned} Challenge Stars!`)}>
+                  <button type="button" className="hud-counter-pill" onClick={() => setToast(language === 'sw' ? `Umepata nyota ${totalStarsEarned}!` : `You have earned ${totalStarsEarned} Challenge Stars!`)}>
                     <Star size={20} fill="#ffd543" stroke="#b56706" strokeWidth={2} />
                     <b>{totalStarsEarned}</b>
                     <span className="hud-plus"><Plus size={13} strokeWidth={3} /></span>
@@ -2007,8 +2053,8 @@ export default function App() {
               <div className="lesson-clean-title-wrap">
                 <span className="lesson-clean-emoji" aria-hidden="true">{selected.emoji}</span>
                 <div>
-                  <span className="lesson-clean-eyebrow">{currentSubject.name} · {selected.name}</span>
-                  <h2>{selected.lessonTitle}</h2>
+                  <span className="lesson-clean-eyebrow">{language === 'sw' ? currentSubject.sw : currentSubject.name} · {selected.name}</span>
+                  <h2>{language === 'sw' ? LESSON_TITLE_SW[selected.id] ?? selected.lessonTitle : selected.lessonTitle}</h2>
                 </div>
               </div>
               <button type="button" className="modal-close lesson-clean-close" onClick={() => setShowLesson(false)} aria-label="Close"><X size={18}/></button>
@@ -2018,6 +2064,7 @@ export default function App() {
               progress={activeQuestProgress}
               activeCheckpoint={activeCheckpoint}
               language={language}
+              islandId={selected.id}
               onSelectCheckpoint={selectCheckpoint}
             />
 
@@ -2109,7 +2156,7 @@ export default function App() {
                         className={`mode-pill ${studyMode === m ? 'active' : ''}`}
                         onClick={() => setStudyMode(m)}
                       >
-                        {m === 'study' ? 'Study' : m === 'practice' ? 'Practice' : 'Revision'}
+                        {m === 'study' ? t.studyMode : m === 'practice' ? t.practiceMode : t.revisionMode}
                       </button>
                     ))}
                   </div>
@@ -2119,11 +2166,11 @@ export default function App() {
                       type="button"
                       className="lesson-chip-btn"
                       onClick={() => speak(`${selected.lessonTitle}. ${activeActivityText?.prompt ?? selected.lessonIntro}`)}
-                      title="Listen"
-                      aria-label="Listen"
+                      title={t.listen}
+                      aria-label={t.listen}
                     >
                       <Volume2 size={15}/>
-                      <span>Listen</span>
+                      <span>{t.listen}</span>
                     </button>
                     <button
                       type="button"
@@ -2136,16 +2183,18 @@ export default function App() {
                       <Mic size={15}/>
                       <span>{language === 'sw' ? 'Kito' : 'Ask Kito'}</span>
                     </button>
-                    <button
-                      type="button"
-                      className="lesson-chip-btn"
-                      disabled={isGeneratingQuestions}
-                      onClick={() => void refreshWithAIQuestions()}
-                      title="New Questions"
-                    >
-                      <Sparkles size={15}/>
-                      <span>{isGeneratingQuestions ? '…' : 'New Set'}</span>
-                    </button>
+                    {!questPack?.hasTierPools && (
+                      <button
+                        type="button"
+                        className="lesson-chip-btn"
+                        disabled={isGeneratingQuestions}
+                        onClick={() => void refreshWithAIQuestions()}
+                        title={language === 'sw' ? 'Maswali Mapya' : 'New Questions'}
+                      >
+                        <Sparkles size={15}/>
+                        <span>{isGeneratingQuestions ? '…' : language === 'sw' ? 'Seti Mpya' : 'New Set'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 

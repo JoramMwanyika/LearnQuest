@@ -743,15 +743,15 @@ export function buildQuestPackFromPool(
     const guardianBridge = buildCheckpoint('guardian-bridge');
     const finalCrate = buildCheckpoint('final-crate');
 
-    // Crate retry pool strictly follows the learner's current tier AND excludes the failed crate's questions
-    const excludedCrateIds = new Set(
+    // Crate retry pool strictly follows the learner's current tier AND excludes ALL seen IDs in this quest
+    const excludedIds = new Set<string>(
       adaptive?.excludeCrateIds && adaptive.excludeCrateIds.length > 0
         ? adaptive.excludeCrateIds
-        : finalCrate.map(q => q.id)
+        : [...usedIdsInQuest]
     );
-    const retryCandidates = selectedPool.filter(item => !excludedCrateIds.has(item.id));
-    const retrySource = retryCandidates.length >= 5 ? retryCandidates : selectedPool;
-    const retryPool = retrySource.slice(0, Math.min(5, retrySource.length)).map((item, i) =>
+    const retryCandidates = selectedPool.filter(item => !excludedIds.has(item.id));
+    const retrySource = retryCandidates.length >= 5 ? retryCandidates : selectedPool.filter(item => !finalCrate.some(fc => fc.id === item.id));
+    const retryPool = (retrySource.length >= 5 ? retrySource : selectedPool).slice(0, 5).map((item, i) =>
       shuffleActivityOptions({ ...item, checkpointId: 'final-crate' }, seed + 100 + i)
     );
 

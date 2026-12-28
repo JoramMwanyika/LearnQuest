@@ -149,6 +149,13 @@ export function isIslandAvailable(islandId: string): boolean {
   return PHASE2_ACTIVE_ISLANDS.has(islandId);
 }
 
+export const LESSON_TITLE_SW: Record<string, string> = {
+  'number-dock': 'Mifumo ya namba bandarini',
+  'fraction-falls': 'Kugawana kwa usawa',
+  'shape-shore': 'Pembe zinazotuzunguka',
+  'data-dunes': 'Kusoma data rahisi',
+};
+
 export const labels = {
   en: {
     choose: 'Choose your adventure', chooseSub: 'Every subject opens a new world of discovery.', grade: 'GRADE', welcome: 'Welcome back, Explorer!', map: 'THE KNOWLEDGE ARCHIPELAGO', mapSub: 'Sail, discover and master new skills.', xp: 'KNOWLEDGE XP', gems: 'GEMS', boat: 'YOUR BOAT', sail: 'SAIL TO ISLAND', locked: 'LOCKED', start: 'START EXPLORING', continue: 'CONTINUE JOURNEY', lesson: 'MISSION BRIEFING', ask: 'Ask Kito for a hint', check: 'Check answer', correct: 'Brilliant! You earned', next: 'Continue sailing', back: 'Change subject', online: 'Cloud connected', offline: 'Playing offline', download: 'Save learning journey', tutor: 'Kito’s learning hint',
@@ -158,6 +165,7 @@ export const labels = {
     comingSoon: 'Coming soon', boardSailboat: 'Board Sailboat', alight: 'Alight', interact: 'Interact', journal: 'Journal', gift: 'Gift!', bonus: 'Bonus', mastery: 'Mastery', armory: 'Armory', sailMap: 'Sail Map', nextIsland: 'Next Island',
     nextBtn: 'Next', nextStrike: 'Next Strike', openCrate: 'Open Crate', nextCheckpoint: 'Next Checkpoint', answerExplained: 'Answer explained:', askKitoShort: 'Ask Kito',
     blockedTryHint: 'Blocked! Check Kito’s hint and try again — no HP lost!', notQuiteTryHint: 'Not quite — check Kito’s hint and try again!',
+    studyMode: 'Study', practiceMode: 'Practice', revisionMode: 'Revision', listen: 'Listen', voyage: 'Voyage',
   },
   sw: {
     choose: 'Chagua safari yako', chooseSub: 'Kila somo linafungua ulimwengu mpya wa ugunduzi.', grade: 'DARASA', welcome: 'Karibu tena, Mvumbuzi!', map: 'VISIWA VYA MAARIFA', mapSub: 'Safiri, gundua na ujifunze ujuzi mpya.', xp: 'ALAMA ZA MAARIFA', gems: 'VITO', boat: 'MASHUA YAKO', sail: 'SAFIRI KISIWA HIKI', locked: 'KIMEFUNGWA', start: 'ANZA KUGUNDUA', continue: 'ENDELEA NA SAFARI', lesson: 'MAELEZO YA ZOEZI', ask: 'Muulize Kito akusaidie', check: 'Hakiki jibu', correct: 'Hongera! Umepata', next: 'Endelea kusafiri', back: 'Badili somo', online: 'Imeunganishwa', offline: 'Unajifunza bila intaneti', download: 'Hifadhi safari ya masomo', tutor: 'Dokezo la Kito',
@@ -167,5 +175,6 @@ export const labels = {
     comingSoon: 'Inakuja hivi karibuni', boardSailboat: 'Panda Mashua', alight: 'Shuka', interact: 'Gusa', journal: 'Daftari', gift: 'Zawadi!', bonus: 'Ziada', mastery: 'Umahiri', armory: 'Silaha', sailMap: 'Ramani', nextIsland: 'Kisiwa Kifuatacho',
     nextBtn: 'Endelea', nextStrike: 'Pigo Lifuatalo', openCrate: 'Fungua Sanduku', nextCheckpoint: 'Kituo Kifuatacho', answerExplained: 'Maelezo ya jibu:', askKitoShort: 'Muulize Kito',
     blockedTryHint: 'Imezuiwa! Angalia dokezo la Kito na ujaribu tena — hupotezi afya!', notQuiteTryHint: 'Si sahihi bado — angalia dokezo la Kito na ujaribu tena!',
+    studyMode: 'Soma', practiceMode: 'Mazoezi', revisionMode: 'Marudio', listen: 'Sikiliza', voyage: 'Safari',
   }
 } satisfies Record<Language, Record<string, string>>;

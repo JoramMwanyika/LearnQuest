@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { isIslandAvailable } from '../content';
 import type { Island, Language, PlayerInventoryState, QuestCheckpointId, StudentMasteryRecord, SubjectId } from '../types';
 import type { RewardGrantOutput } from './combat/RewardSystem';
 import { createBossForIsland } from './combat/BossController';
@@ -1334,8 +1335,10 @@ export class WorldMapScene extends Phaser.Scene {
 
     this.world.islands.forEach((island, i) => {
       const pt = coords[i % coords.length];
-      const locked = island.requiredXp > this.world.xp && island.requiredXp !== 0;
+      const comingSoon = !isIslandAvailable(island.id);
+      const locked = comingSoon || (island.requiredXp > this.world.xp && island.requiredXp !== 0);
       const completed = this.world.completedIds.includes(island.id);
+      const isSw = this.world.language === 'sw';
       const container = this.add.container(pt.x, pt.y).setDepth(6);
 
       const art = this.add.image(0, 0, `island-style-${i % 4}`).setScale(1.06);
@@ -1366,10 +1369,20 @@ export class WorldMapScene extends Phaser.Scene {
       }).setOrigin(0.5);
       container.add([numBadge, numText, banner, title]);
 
-      if (locked) {
-        const req = this.add.text(0, 100, `Unlocks at ⭐ ${island.requiredXp} XP`, {
-          fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#9c4e0c',
+      if (comingSoon) {
+        const soonTxt = this.add.text(0, 100, isSw ? 'Inakuja hivi karibuni' : 'Coming soon', {
+          fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#6b4d2a',
         }).setOrigin(0.5);
+        container.add(soonTxt);
+      } else if (locked) {
+        const req = this.add.text(
+          0,
+          100,
+          isSw ? `Inafunguka kwa ⭐ ${island.requiredXp} XP` : `Unlocks at ⭐ ${island.requiredXp} XP`,
+          {
+            fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#9c4e0c',
+          }
+        ).setOrigin(0.5);
         container.add(req);
       } else {
         const stars = this.add.text(0, 70, completed ? '★ ★ ★' : '★ ☆ ☆', {
