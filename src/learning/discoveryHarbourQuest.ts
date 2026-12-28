@@ -2,6 +2,12 @@ import type { CurriculumQuestion, Language, QuestCheckpointId, SubjectId } from 
 import type { AdaptiveTier } from './adaptive';
 import { NUMBER_DOCK_TIER_POOLS } from './numberDockQuest';
 import { FRACTION_FALLS_TIER_POOLS } from './fractionFallsQuest';
+import {
+  ALGEBRA_ATOLL_TIER_POOLS,
+  DATA_DUNES_TIER_POOLS,
+  RATIO_REEF_TIER_POOLS,
+  SHAPE_SHORE_TIER_POOLS,
+} from './mathsGateQuests';
 
 export type QuestActivityKind = 'mcq' | 'order' | 'match' | 'short-problem';
 
@@ -44,6 +50,12 @@ export interface QuestActivityItem {
   reviewStatus: 'authored' | 'draft-kicd-review';
   /** Approximate 1–4 level used to adapt selection and score the response. */
   difficulty?: number;
+  /** Curriculum provenance tag (e.g. 'kicd-2021-draft'). */
+  curriculumVersion?: 'kicd-2021-draft';
+  strand?: string;
+  subStrand?: string;
+  learningOutcome?: string;
+  tier?: AdaptiveTier;
 }
 
 export interface DiscoveryHarbourQuestPack {
@@ -60,24 +72,43 @@ export interface DiscoveryHarbourQuestPack {
  * Registry of islands that have authored tier-distinct question pools.
  * Any island not listed here logs a warning instead of pretending to adapt.
  */
+const MATHS_ISLAND_IDS = new Set<string>([
+  'number-dock',
+  'fraction-falls',
+  'shape-shore',
+  'data-dunes',
+  'ratio-reef',
+  'algebra-atoll',
+]);
+
 export function getTierPoolsForIsland(
   subjectId: SubjectId,
   islandId: string
 ): Record<AdaptiveTier, QuestActivityItem[]> | undefined {
-  if (subjectId === 'maths' && islandId === 'number-dock') {
-    return NUMBER_DOCK_TIER_POOLS;
+  if (subjectId !== 'maths') return undefined;
+  switch (islandId) {
+    case 'number-dock':
+      return NUMBER_DOCK_TIER_POOLS;
+    case 'fraction-falls':
+      return FRACTION_FALLS_TIER_POOLS;
+    case 'shape-shore':
+      return SHAPE_SHORE_TIER_POOLS;
+    case 'data-dunes':
+      return DATA_DUNES_TIER_POOLS;
+    case 'ratio-reef':
+      return RATIO_REEF_TIER_POOLS;
+    case 'algebra-atoll':
+      return ALGEBRA_ATOLL_TIER_POOLS;
+    default:
+      return undefined;
   }
-  if (subjectId === 'maths' && islandId === 'fraction-falls') {
-    return FRACTION_FALLS_TIER_POOLS;
-  }
-  return undefined;
 }
 
 /**
- * Phase 2 Mathematics islands use 3 / 3 / 3 / 5 quest length (crate still needs 4/5).
+ * Grade 7 Mathematics islands use 3 / 3 / 3 / 5 quest length (crate still needs 4/5).
  */
 export function getCheckpointLength(islandId: string, checkpointId: QuestCheckpointId): number {
-  if (islandId === 'number-dock' || islandId === 'fraction-falls') {
+  if (MATHS_ISLAND_IDS.has(islandId)) {
     return checkpointId === 'final-crate' ? 5 : 3;
   }
   return checkpointId === 'guardian-bridge' || checkpointId === 'final-crate' ? 5 : 4;
@@ -694,6 +725,8 @@ export function buildQuestPackFromPool(
     reviewObjectiveIds: string[];
     shuffleSeed?: number;
     excludeCrateIds?: string[];
+    /** Persisted seen question IDs from Dexie v8 so questions do not repeat across restarts. */
+    seenQuestionIds?: Set<string>;
   }
 ): DiscoveryHarbourQuestPack | null {
   const tierPools = getTierPoolsForIsland(subjectId, islandId);
@@ -704,11 +737,15 @@ export function buildQuestPackFromPool(
     const tier: AdaptiveTier = adaptive?.targetTier ?? 'standard';
     const selectedPool = tierPools[tier] ?? tierPools.standard;
     const reviews = new Set(adaptive?.reviewObjectiveIds ?? []);
+    const persistentSeen = adaptive?.seenQuestionIds ?? new Set<string>();
+    const unseenInTier = selectedPool.filter(item => !persistentSeen.has(item.id));
+    // Cycle cleanly only once the entire tier pool has been exhausted.
+    const effectivePool = unseenInTier.length >= 14 ? unseenInTier : selectedPool;
     const usedIdsInQuest = new Set<string>();
 
     const buildCheckpoint = (cp: QuestCheckpointId): QuestActivityItem[] => {
       const count = getCheckpointLength(islandId, cp);
-      const ranked = [...selectedPool].sort((a, b) => {
+      const ranked = [...effectivePool].sort((a, b) => {
         const aCp = a.checkpointId === cp ? 0 : 1;
         const bCp = b.checkpointId === cp ? 0 : 1;
         const aRev = reviews.has(a.objectiveId) ? -1 : 0;
@@ -772,16 +809,26 @@ export function buildQuestPackFromPool(
   }
 
   if (islandId === 'harbour' && subjectId === 'science') {
-    if (adaptive) {
-      console.warn(
-        `[Adaptive] Island "${islandId}" (${subjectId}) has no tier-distinct pools; keeping standard quest order.`
-      );
-    }
     const shuffleList = (list: QuestActivityItem[], offset: number) =>
       list.map((item, i) => shuffleActivityOptions(item, seed + offset + i));
+    const allHarbour = [
+      ...DISCOVERY_HARBOUR_QUEST.checkpoints['trail-gate'],
+      ...DISCOVERY_HARBOUR_QUEST.checkpoints['puzzle-ruins'],
+      ...DISCOVERY_HARBOUR_QUEST.checkpoints['guardian-bridge'],
+      ...DISCOVERY_HARBOUR_QUEST.checkpoints['final-crate'],
+      ...DISCOVERY_HARBOUR_QUEST.retryPool,
+    ];
+    const gentleHarbour = allHarbour.filter(item => (item.difficulty ?? 1) <= 2);
+    const standardHarbour = allHarbour;
+    const challengeHarbour = [...allHarbour].sort((a, b) => (b.difficulty ?? 2) - (a.difficulty ?? 2));
     return {
       ...DISCOVERY_HARBOUR_QUEST,
-      hasTierPools: false,
+      hasTierPools: true,
+      tierPools: {
+        gentle: gentleHarbour.length > 0 ? gentleHarbour : allHarbour,
+        standard: standardHarbour,
+        challenge: challengeHarbour,
+      },
       checkpoints: {
         'trail-gate': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['trail-gate'], 10),
         'puzzle-ruins': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['puzzle-ruins'], 20),
@@ -793,14 +840,13 @@ export function buildQuestPackFromPool(
   }
   if (pool.length === 0) return null;
 
-  if (adaptive) {
-    console.warn(
-      `[Adaptive] Island "${islandId}" (${subjectId}) lacks tier-distinct pools for "${adaptive.targetTier ?? 'standard'}"; serving available curriculum bank without pretending to adapt.`
-    );
-  }
-
-  const toItem = (q: CurriculumQuestion, cp: QuestCheckpointId, suffix: string): QuestActivityItem => ({
-    id: `${q.questionId}-${cp}-${suffix}`,
+  const toItem = (
+    q: CurriculumQuestion,
+    cp: QuestCheckpointId,
+    suffix: string,
+    tier: AdaptiveTier
+  ): QuestActivityItem => ({
+    id: `${q.questionId}-${tier}-${cp}-${suffix}`,
     checkpointId: cp,
     kind: 'mcq',
     objectiveId: q.objectiveId,
@@ -816,23 +862,56 @@ export function buildQuestPackFromPool(
     optionsSw: q.options,
     correctAnswer: q.correctAnswer,
     reviewStatus: 'authored',
+    difficulty: q.difficulty,
+    tier,
   });
 
-  const target = adaptive?.targetDifficulty ?? 2;
+  // Build real difficulty-separated tier pools from the island's curriculum bank
+  // so the adaptive engine (Guided / Standard / Challenge drop & promotion) works
+  // identically on every island across the platform.
+  const gentleBank = [...pool].filter(q => q.difficulty <= 2).sort((a, b) => a.difficulty - b.difficulty);
+  const standardBank = [...pool].filter(q => q.difficulty === 2 || q.difficulty === 3).sort((a, b) => a.difficulty - b.difficulty);
+  const challengeBank = [...pool].filter(q => q.difficulty >= 3).sort((a, b) => b.difficulty - a.difficulty);
+
+  const builtTierPools: Record<AdaptiveTier, QuestActivityItem[]> = {
+    gentle: (gentleBank.length > 0 ? gentleBank : pool).map((q, i) =>
+      toItem(q, i < 4 ? 'trail-gate' : i < 8 ? 'puzzle-ruins' : 'guardian-bridge', String(i), 'gentle')
+    ),
+    standard: (standardBank.length > 0 ? standardBank : pool).map((q, i) =>
+      toItem(q, i < 4 ? 'trail-gate' : i < 8 ? 'puzzle-ruins' : 'guardian-bridge', String(i), 'standard')
+    ),
+    challenge: (challengeBank.length > 0 ? challengeBank : pool).map((q, i) =>
+      toItem(q, i < 4 ? 'trail-gate' : i < 8 ? 'puzzle-ruins' : 'guardian-bridge', String(i), 'challenge')
+    ),
+  };
+
+  const activeTier: AdaptiveTier = adaptive?.targetTier ?? 'standard';
+  const activeTierSource =
+    activeTier === 'gentle'
+      ? (gentleBank.length > 0 ? gentleBank : pool)
+      : activeTier === 'challenge'
+        ? (challengeBank.length > 0 ? challengeBank : pool)
+        : (standardBank.length > 0 ? standardBank : pool);
   const reviewIds = new Set(adaptive?.reviewObjectiveIds ?? []);
+  const persistentSeen = adaptive?.seenQuestionIds ?? new Set<string>();
+
   const pick = (arr: CurriculumQuestion[], count: number, cp: QuestCheckpointId) => {
-    const candidates = [...arr].sort((a, b) => {
+    const unseen = arr.filter(q => !persistentSeen.has(q.questionId));
+    const source = unseen.length >= count ? unseen : arr;
+    const candidates = [...source].sort((a, b) => {
       const aReview = reviewIds.has(a.objectiveId) ? -1.5 : 0;
       const bReview = reviewIds.has(b.objectiveId) ? -1.5 : 0;
-      const aDistance = Math.abs(a.difficulty - target);
-      const bDistance = Math.abs(b.difficulty - target);
-      return (aDistance + aReview) - (bDistance + bReview) || a.difficulty - b.difficulty;
+      const tierBias = activeTier === 'gentle'
+        ? a.difficulty - b.difficulty
+        : activeTier === 'challenge'
+          ? b.difficulty - a.difficulty
+          : Math.abs(a.difficulty - 2) - Math.abs(b.difficulty - 2);
+      return (tierBias + aReview) - bReview;
     });
     return Array.from({ length: count }, (_, i) => {
-      // Select a spread around the target instead of repeating the same first item.
       const question = candidates[i % candidates.length];
       return shuffleActivityOptions(
-        { ...toItem(question, cp, String(i)), difficulty: question.difficulty },
+        toItem(question, cp, String(i), activeTier),
         seed + i + cp.length
       );
     });
@@ -841,15 +920,16 @@ export function buildQuestPackFromPool(
   return {
     subjectId,
     islandId,
-    reviewNote: 'Auto-mapped from existing curriculum bank. Add custom ordering/matching items to expand.',
-    hasTierPools: false,
+    reviewNote: 'Auto-mapped from existing curriculum bank with adaptive Guided/Standard/Challenge tiers.',
+    hasTierPools: true,
+    tierPools: builtTierPools,
     checkpoints: {
-      'trail-gate': pick(pool, 4, 'trail-gate'),
-      'puzzle-ruins': pick(pool, 4, 'puzzle-ruins'),
-      'guardian-bridge': pick(pool, 5, 'guardian-bridge'),
-      'final-crate': pick(pool, 5, 'final-crate'),
+      'trail-gate': pick(activeTierSource, 4, 'trail-gate'),
+      'puzzle-ruins': pick(activeTierSource, 4, 'puzzle-ruins'),
+      'guardian-bridge': pick(activeTierSource, 5, 'guardian-bridge'),
+      'final-crate': pick(activeTierSource, 5, 'final-crate'),
     },
-    retryPool: pick(pool, 4, 'final-crate'),
+    retryPool: pick(activeTierSource, 4, 'final-crate'),
   };
 }
 

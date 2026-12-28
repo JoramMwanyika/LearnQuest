@@ -193,12 +193,12 @@ describe('Number Dock Tier-Distinct Question Selection', () => {
       islandId: 'number-dock',
       tierPools,
       targetTier: 'gentle',
-      objectiveId: 'obj-math-patterns',
+      objectiveId: 'obj-math-1-1g',
       excludeIds: ['nd-s-1'],
     });
     expect(swap.adapted).toBe(true);
     expect(swap.activity).not.toBeNull();
-    expect(swap.activity?.objectiveId).toBe('obj-math-patterns');
+    expect(swap.activity?.objectiveId).toBe('obj-math-1-1g');
     expect(NUMBER_DOCK_TIER_POOLS.gentle.some(q => q.id === swap.activity?.id)).toBe(true);
   });
 

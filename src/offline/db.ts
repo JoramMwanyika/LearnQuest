@@ -64,6 +64,22 @@ export const DEFAULT_INVENTORY: PlayerInventoryState = {
   achievements: [],
 };
 
+export interface SeenQuestionRow {
+  key: string;
+  islandId: string;
+  tier: string;
+  questionId: string;
+  seenAt: string;
+}
+
+export interface StoredDailyMathsBatch {
+  batchDate: string;
+  curriculumVersion: string;
+  islandId: string;
+  questionsJson: string;
+  downloadedAt: string;
+}
+
 class LearnQuestDB extends Dexie {
   progress!: Table<LocalProgress, string>;
   settings!: Table<{ key: string; value: string }, string>;
@@ -76,6 +92,8 @@ class LearnQuestDB extends Dexie {
   questProgress!: Table<IslandQuestProgress, string>;
   adaptiveProfiles!: Table<AdaptiveProfile, string>;
   adaptiveRecordedKeys!: Table<{ key: string; subjectId: string; questAttemptId: string; recordedAt: string }, string>;
+  seenQuestions!: Table<SeenQuestionRow, string>;
+  dailyMathsBatches!: Table<StoredDailyMathsBatch, string>;
 
   constructor() {
     super('LearnQuestLocal');
@@ -138,6 +156,21 @@ class LearnQuestDB extends Dexie {
       questProgress: 'islandId, subjectId, crateOpened',
       adaptiveProfiles: 'subjectId',
       adaptiveRecordedKeys: 'key, subjectId, questAttemptId',
+    });
+    this.version(8).stores({
+      progress: 'eventId, subjectId, islandId, synced, completedAt',
+      settings: 'key',
+      lessons: 'id, subjectId, title',
+      inventory: 'id',
+      mastery: 'objectiveId, subjectId, islandId, status',
+      battleSessions: 'sessionId, synced',
+      battleEvents: 'eventId, sessionId, synced',
+      userProfile: 'id',
+      questProgress: 'islandId, subjectId, crateOpened',
+      adaptiveProfiles: 'subjectId',
+      adaptiveRecordedKeys: 'key, subjectId, questAttemptId',
+      seenQuestions: 'key, islandId, tier, seenAt',
+      dailyMathsBatches: 'batchDate, islandId, downloadedAt',
     });
   }
 }
@@ -232,6 +265,56 @@ export async function claimAdaptiveRecordKey(
 
 export async function hasAdaptiveRecordKey(key: string): Promise<boolean> {
   return Boolean(await db.adaptiveRecordedKeys.get(key));
+}
+
+export async function loadSeenQuestionIds(islandId: string): Promise<Set<string>> {
+  const rows = await db.seenQuestions.where('islandId').equals(islandId).toArray();
+  return new Set(rows.map(r => r.questionId));
+}
+
+export async function markQuestionSeen(
+  islandId: string,
+  tier: string,
+  questionId: string
+): Promise<void> {
+  await db.seenQuestions.put({
+    key: `${islandId}:${questionId}`,
+    islandId,
+    tier,
+    questionId,
+    seenAt: new Date().toISOString(),
+  });
+}
+
+export async function clearSeenQuestionsForIsland(
+  islandId: string,
+  tier?: string
+): Promise<void> {
+  if (tier) {
+    const keys = await db.seenQuestions
+      .where('islandId')
+      .equals(islandId)
+      .filter(row => row.tier === tier)
+      .primaryKeys();
+    await db.seenQuestions.bulkDelete(keys);
+    return;
+  }
+  await db.seenQuestions.where('islandId').equals(islandId).delete();
+}
+
+export async function saveDailyMathsBatch(batch: StoredDailyMathsBatch): Promise<void> {
+  await db.dailyMathsBatches.put(batch);
+}
+
+export async function loadLatestDailyMathsBatch(
+  islandId?: string
+): Promise<StoredDailyMathsBatch | null> {
+  const rows = islandId
+    ? await db.dailyMathsBatches.where('islandId').equals(islandId).toArray()
+    : await db.dailyMathsBatches.toArray();
+  if (rows.length === 0) return null;
+  rows.sort((a, b) => b.batchDate.localeCompare(a.batchDate));
+  return rows[0];
 }
 
 export async function loadAllQuestProgress(): Promise<Record<string, IslandQuestProgress>> {

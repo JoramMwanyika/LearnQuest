@@ -11,6 +11,7 @@ interface Props {
   nextIslandName?: string;
   language: Language;
   onOpenCrate: () => void;
+  onRevise?: () => void;
   onNextIsland?: () => void;
   onDone: () => void;
 }
@@ -24,6 +25,7 @@ export default function TreasureCrateCard({
   nextIslandName,
   language,
   onOpenCrate,
+  onRevise,
   onNextIsland,
   onDone,
 }: Props) {
@@ -98,6 +100,12 @@ export default function TreasureCrateCard({
               <Check size={16} />
               <span>{sw ? 'Rudi Kisiwani' : 'Back to Island'}</span>
             </button>
+            {onRevise && (
+              <button type="button" className="secondary-button" onClick={onRevise}>
+                <Sparkles size={16} />
+                <span>{sw ? 'Marudio ya Kisiwa' : 'Revise Island'}</span>
+              </button>
+            )}
             {onNextIsland && nextIslandName && (
               <button type="button" className="primary-button" onClick={onNextIsland}>
                 <span>{sw ? `Kisiwa Kijacho: ${nextIslandName}` : `Next: ${nextIslandName}`}</span>

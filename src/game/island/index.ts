@@ -1,10 +1,15 @@
 import type { IslandArt } from './types';
 import { NUMBER_DOCK_ART } from './numberDockArt';
 import { FRACTION_FALLS_ART } from './fractionFallsArt';
+import { createThemedIslandArt } from './themedIslandArt';
 
 const ISLAND_ART_REGISTRY: Partial<Record<string, IslandArt>> = {
   'number-dock': NUMBER_DOCK_ART,
   'fraction-falls': FRACTION_FALLS_ART,
+  'shape-shore': createThemedIslandArt('shape-shore') ?? undefined,
+  'data-dunes': createThemedIslandArt('data-dunes') ?? undefined,
+  'ratio-reef': createThemedIslandArt('ratio-reef') ?? undefined,
+  'algebra-atoll': createThemedIslandArt('algebra-atoll') ?? undefined,
 };
 
 /**

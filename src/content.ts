@@ -139,7 +139,14 @@ export const islandSets: Partial<Record<SubjectId, Island[]>> &
 };
 
 export const PHASE2_ACTIVE_SUBJECTS = new Set<SubjectId>(['maths']);
-export const PHASE2_ACTIVE_ISLANDS = new Set<string>(['number-dock', 'fraction-falls']);
+export const PHASE2_ACTIVE_ISLANDS = new Set<string>([
+  'number-dock',
+  'fraction-falls',
+  'shape-shore',
+  'data-dunes',
+  'ratio-reef',
+  'algebra-atoll',
+]);
 
 export function isSubjectAvailable(id: SubjectId): boolean {
   return PHASE2_ACTIVE_SUBJECTS.has(id);
@@ -151,9 +158,11 @@ export function isIslandAvailable(islandId: string): boolean {
 
 export const LESSON_TITLE_SW: Record<string, string> = {
   'number-dock': 'Mifumo ya namba bandarini',
-  'fraction-falls': 'Kugawana kwa usawa',
-  'shape-shore': 'Pembe zinazotuzunguka',
-  'data-dunes': 'Kusoma data rahisi',
+  'fraction-falls': 'Sehemu, desimali na miraba',
+  'shape-shore': 'Pembe na ujenzi wa jiometri',
+  'data-dunes': 'Ukusanyaji na uchambuzi wa data',
+  'ratio-reef': 'Vipimo na fedha',
+  'algebra-atoll': 'Aljebra na milinganyo',
 };
 
 export const labels = {

@@ -2052,6 +2052,20 @@ export default function App() {
                 nextIslandName={nextIslandOption?.name}
                 language={language}
                 onOpenCrate={() => void handleOpenFinalCrate()}
+                onRevise={() => {
+                  setCrateReady(false);
+                  setCrateFailedSummary(null);
+                  setActiveCheckpoint('trail-gate');
+                  setMissionStep(0);
+                  setStepCorrectCount(0);
+                  setStepSolved(false);
+                  setWrongAttemptsOnStep(0);
+                  setHint('');
+                  setAnswer(null);
+                  setShortInput('');
+                  setStudyMode('revision');
+                  setQuestionRound(r => r + 1);
+                }}
                 onNextIsland={
                   nextIslandOption
                     ? () => {

@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { isIslandAvailable } from '../../content';
+import { expandedIslandSets } from '../../curriculum';
+import { getIslandArt } from '../../game/island';
+import { selectTierReplacementActivity } from '../adaptive';
+import { buildQuestPackFromPool, getTierPoolsForIsland } from '../discoveryHarbourQuest';
+import { FRACTION_FALLS_TIER_POOLS } from '../fractionFallsQuest';
+import { NUMBER_DOCK_TIER_POOLS } from '../numberDockQuest';
+
+const EXPECTED_ISLANDS = [
+  { id: 'number-dock', xp: 0 },
+  { id: 'fraction-falls', xp: 40 },
+  { id: 'shape-shore', xp: 100 },
+  { id: 'data-dunes', xp: 180 },
+  { id: 'ratio-reef', xp: 260 },
+  { id: 'algebra-atoll', xp: 340 },
+];
+
+describe('All 6 Grade 7 Mathematics islands: bespoke art, gate variety, and 3-tier adaptive engine', () => {
+  it('opens all 6 islands, keeps exact requiredXp values, and registers bespoke IslandArt for every island', () => {
+    for (const expected of EXPECTED_ISLANDS) {
+      expect(isIslandAvailable(expected.id), expected.id).toBe(true);
+      const island = expandedIslandSets.maths.find(i => i.id === expected.id);
+      expect(island?.requiredXp, expected.id).toBe(expected.xp);
+      expect(getIslandArt(expected.id), `Missing bespoke IslandArt for ${expected.id}`).not.toBeNull();
+    }
+  });
+
+  it('serves authored Fraction Falls and Number Dock tier pools', () => {
+    expect(getTierPoolsForIsland('maths', 'fraction-falls')).toBe(FRACTION_FALLS_TIER_POOLS);
+    expect(getTierPoolsForIsland('maths', 'number-dock')).toBe(NUMBER_DOCK_TIER_POOLS);
+  });
+
+  it('gives shape-shore, data-dunes, ratio-reef, and algebra-atoll distinct per-gate formats across all 3 tiers', () => {
+    for (const id of ['shape-shore', 'data-dunes', 'ratio-reef', 'algebra-atoll']) {
+      const pools = getTierPoolsForIsland('maths', id);
+      expect(pools, id).toBeDefined();
+
+      for (const tier of ['gentle', 'standard', 'challenge'] as const) {
+        const items = pools![tier];
+        expect(items.length, `${id}/${tier}`).toBeGreaterThanOrEqual(14);
+        const kinds = new Set(items.map(i => i.kind));
+        expect(kinds.has('mcq'), `${id}/${tier} mcq`).toBe(true);
+        expect(kinds.has('order'), `${id}/${tier} order`).toBe(true);
+        expect(kinds.has('match'), `${id}/${tier} match`).toBe(true);
+        expect(kinds.has('short-problem'), `${id}/${tier} short-problem`).toBe(true);
+
+        const gates = new Set(items.map(i => i.checkpointId));
+        expect(gates.has('trail-gate')).toBe(true);
+        expect(gates.has('puzzle-ruins')).toBe(true);
+        expect(gates.has('guardian-bridge')).toBe(true);
+        expect(gates.has('final-crate')).toBe(true);
+      }
+
+      const pack = buildQuestPackFromPool('maths', id, [], {
+        targetTier: 'standard',
+        targetDifficulty: 2,
+        reviewObjectiveIds: [],
+        shuffleSeed: 5,
+      });
+      expect(pack?.hasTierPools, id).toBe(true);
+      const swap = selectTierReplacementActivity({
+        islandId: id,
+        tierPools: pack?.tierPools,
+        targetTier: 'gentle',
+        objectiveId: pools!.standard[0].objectiveId,
+        excludeIds: [],
+      });
+      expect(swap.adapted, id).toBe(true);
+      expect(swap.activity, id).not.toBeNull();
+    }
+  });
+});

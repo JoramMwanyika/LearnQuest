@@ -1206,6 +1206,8 @@ export class WorldMapScene extends Phaser.Scene {
     });
 
     if (this.input.keyboard) {
+      this.input.keyboard.enabled = true;
+      this.input.keyboard.resetKeys();
       this.cursors = this.input.keyboard.createCursorKeys();
       this.wasd = {
         W: this.input.keyboard.addKey('W'),
@@ -1215,6 +1217,9 @@ export class WorldMapScene extends Phaser.Scene {
         SPACE: this.input.keyboard.addKey('SPACE'),
         E: this.input.keyboard.addKey('E'),
       };
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLButtonElement) {
+        document.activeElement.blur();
+      }
     }
 
     const onInput = (input: { left: boolean; right: boolean; up: boolean; down: boolean }) => {
@@ -1844,6 +1849,8 @@ export class IslandExploreScene extends Phaser.Scene {
     });
 
     if (this.input.keyboard) {
+      this.input.keyboard.enabled = true;
+      this.input.keyboard.resetKeys();
       this.cursors = this.input.keyboard.createCursorKeys();
       this.wasd = {
         W: this.input.keyboard.addKey('W'),
@@ -1853,6 +1860,9 @@ export class IslandExploreScene extends Phaser.Scene {
         SPACE: this.input.keyboard.addKey('SPACE'),
         E: this.input.keyboard.addKey('E'),
       };
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLButtonElement) {
+        document.activeElement.blur();
+      }
     }
 
     const onInput = (input: { left: boolean; right: boolean; up: boolean; down: boolean }) => {
