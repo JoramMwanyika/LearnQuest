@@ -62,6 +62,10 @@ export default function PhaserCanvas({
       banner: false,
     });
     gameRef.current = game;
+    // Test-only hook: exposes the Phaser game to Playwright screenshot scripts when they opt in.
+    if (typeof window !== 'undefined' && (window as unknown as { __LQ_E2E__?: boolean }).__LQ_E2E__) {
+      (window as unknown as { __lqGame?: Phaser.Game }).__lqGame = game;
+    }
     game.events.once('learnquest:assets-ready', () => {
       if (mode === 'map' && worldRef.current) game.scene.start('WorldMapScene', worldRef.current);
       if (mode === 'mission' && missionRef.current) game.scene.start('MissionScene', missionRef.current);
