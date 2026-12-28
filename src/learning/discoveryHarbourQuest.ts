@@ -1,4 +1,6 @@
 import type { CurriculumQuestion, Language, QuestCheckpointId, SubjectId } from '../types';
+import type { AdaptiveTier } from './adaptive';
+import { NUMBER_DOCK_TIER_POOLS } from './numberDockQuest';
 
 export type QuestActivityKind = 'mcq' | 'order' | 'match' | 'short-problem';
 
@@ -39,8 +41,24 @@ export interface DiscoveryHarbourQuestPack {
   subjectId: SubjectId;
   islandId: string;
   reviewNote: string;
+  hasTierPools?: boolean;
+  tierPools?: Record<AdaptiveTier, QuestActivityItem[]>;
   checkpoints: Record<QuestCheckpointId, QuestActivityItem[]>;
   retryPool: QuestActivityItem[];
+}
+
+/**
+ * Registry of islands that have authored tier-distinct question pools.
+ * Any island not listed here logs a warning instead of pretending to adapt.
+ */
+export function getTierPoolsForIsland(
+  subjectId: SubjectId,
+  islandId: string
+): Record<AdaptiveTier, QuestActivityItem[]> | undefined {
+  if (subjectId === 'maths' && islandId === 'number-dock') {
+    return NUMBER_DOCK_TIER_POOLS;
+  }
+  return undefined;
 }
 
 /**
@@ -594,38 +612,63 @@ export function buildQuestPackFromPool(
   subjectId: SubjectId,
   islandId: string,
   pool: CurriculumQuestion[],
-  adaptive?: { targetDifficulty: number; reviewObjectiveIds: string[] }
+  adaptive?: { targetTier?: AdaptiveTier; targetDifficulty: number; reviewObjectiveIds: string[] }
 ): DiscoveryHarbourQuestPack | null {
-  if (islandId === 'harbour' && subjectId === 'science') {
-    if (!adaptive) return DISCOVERY_HARBOUR_QUEST;
-    const reviews = new Set(adaptive.reviewObjectiveIds);
-    const target = adaptive.targetDifficulty;
-    const checkpointDifficulty: Record<QuestCheckpointId, number> = {
-      'trail-gate': 1, 'puzzle-ruins': 2, 'guardian-bridge': 3, 'final-crate': 4,
+  const tierPools = getTierPoolsForIsland(subjectId, islandId);
+
+  // Generic tier-distinct quest builder (demonstrated on Number Dock, Mathematics)
+  if (tierPools) {
+    const tier: AdaptiveTier = adaptive?.targetTier ?? 'standard';
+    const selectedPool = tierPools[tier] ?? tierPools.standard;
+    const reviews = new Set(adaptive?.reviewObjectiveIds ?? []);
+    const buildCheckpoint = (cp: QuestCheckpointId, count: number): QuestActivityItem[] => {
+      const ranked = [...selectedPool].sort((a, b) => {
+        const aCp = a.checkpointId === cp ? 0 : 1;
+        const bCp = b.checkpointId === cp ? 0 : 1;
+        const aRev = reviews.has(a.objectiveId) ? -1 : 0;
+        const bRev = reviews.has(b.objectiveId) ? -1 : 0;
+        return aRev - bRev || aCp - bCp;
+      });
+      return Array.from({ length: count }, (_, i) => ({
+        ...ranked[i % ranked.length],
+        checkpointId: cp,
+      }));
     };
-    const personalize = (items: QuestActivityItem[]) => items
-      .map((item, idx) => ({
-        ...item,
-        difficulty: item.difficulty ?? checkpointDifficulty[item.checkpointId],
-        _idx: idx,
-      }))
-      .sort((a, b) => {
-        const reviewDiff = Number(reviews.has(b.objectiveId)) - Number(reviews.has(a.objectiveId));
-        if (reviewDiff !== 0) return reviewDiff;
-        const distDiff = Math.abs(a.difficulty - target) - Math.abs(b.difficulty - target);
-        if (distDiff !== 0) return distDiff;
-        // Preserve authored order for ties (e.g., Trail Gate warm-up progression)
-        return a._idx - b._idx;
-      })
-      .map(({ _idx: _ignored, ...rest }) => rest);
+
+    return {
+      subjectId,
+      islandId,
+      reviewNote: 'Number Dock draft bilingual tier-distinct pools (draft-kicd-review).',
+      hasTierPools: true,
+      tierPools,
+      checkpoints: {
+        'trail-gate': buildCheckpoint('trail-gate', 4),
+        'puzzle-ruins': buildCheckpoint('puzzle-ruins', 4),
+        'guardian-bridge': buildCheckpoint('guardian-bridge', 5),
+        'final-crate': buildCheckpoint('final-crate', 5),
+      },
+      retryPool: [...(tierPools.gentle ?? []), ...(tierPools.standard ?? [])].slice(0, 5),
+    };
+  }
+
+  if (islandId === 'harbour' && subjectId === 'science') {
+    if (adaptive) {
+      console.warn(
+        `[Adaptive] Island "${islandId}" (${subjectId}) has no tier-distinct pools; keeping standard quest order.`
+      );
+    }
     return {
       ...DISCOVERY_HARBOUR_QUEST,
-      checkpoints: Object.fromEntries(Object.entries(DISCOVERY_HARBOUR_QUEST.checkpoints)
-        .map(([checkpoint, items]) => [checkpoint, personalize(items)])) as Record<QuestCheckpointId, QuestActivityItem[]>,
-      retryPool: personalize(DISCOVERY_HARBOUR_QUEST.retryPool),
+      hasTierPools: false,
     };
   }
   if (pool.length === 0) return null;
+
+  if (adaptive) {
+    console.warn(
+      `[Adaptive] Island "${islandId}" (${subjectId}) lacks tier-distinct pools for "${adaptive.targetTier ?? 'standard'}"; serving available curriculum bank without pretending to adapt.`
+    );
+  }
 
   const toItem = (q: CurriculumQuestion, cp: QuestCheckpointId, suffix: string): QuestActivityItem => ({
     id: `${q.questionId}-${cp}-${suffix}`,
@@ -667,6 +710,7 @@ export function buildQuestPackFromPool(
     subjectId,
     islandId,
     reviewNote: 'Auto-mapped from existing curriculum bank. Add custom ordering/matching items to expand.',
+    hasTierPools: false,
     checkpoints: {
       'trail-gate': pick(pool, 4, 'trail-gate'),
       'puzzle-ruins': pick(pool, 4, 'puzzle-ruins'),

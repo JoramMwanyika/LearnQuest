@@ -6,7 +6,12 @@ import type {
   PlayerInventoryState,
   PostBattleSummary,
   StudentMasteryRecord,
+  SubjectId,
 } from '../types';
+import {
+  createDefaultAdaptiveProfile,
+  type AdaptiveProfile,
+} from '../learning/adaptive';
 
 export interface LocalProgress {
   eventId: string;
@@ -69,6 +74,8 @@ class LearnQuestDB extends Dexie {
   battleEvents!: Table<StoredBattleEvent, string>;
   userProfile!: Table<LocalUserProfile, string>;
   questProgress!: Table<IslandQuestProgress, string>;
+  adaptiveProfiles!: Table<AdaptiveProfile, string>;
+  adaptiveRecordedKeys!: Table<{ key: string; subjectId: string; questAttemptId: string; recordedAt: string }, string>;
 
   constructor() {
     super('LearnQuestLocal');
@@ -119,10 +126,113 @@ class LearnQuestDB extends Dexie {
       userProfile: 'id',
       questProgress: 'islandId, subjectId, crateOpened',
     });
+    this.version(7).stores({
+      progress: 'eventId, subjectId, islandId, synced, completedAt',
+      settings: 'key',
+      lessons: 'id, subjectId, title',
+      inventory: 'id',
+      mastery: 'objectiveId, subjectId, islandId, status',
+      battleSessions: 'sessionId, synced',
+      battleEvents: 'eventId, sessionId, synced',
+      userProfile: 'id',
+      questProgress: 'islandId, subjectId, crateOpened',
+      adaptiveProfiles: 'subjectId',
+      adaptiveRecordedKeys: 'key, subjectId, questAttemptId',
+    });
   }
 }
 
 export const db = new LearnQuestDB();
+
+const LEGACY_ADAPTIVE_STORAGE_KEY = 'learnquest-adaptive-profiles';
+
+/**
+ * One-time safe migration from legacy localStorage adaptive profiles into Dexie v7.
+ */
+export async function migrateLegacyAdaptiveProfiles(): Promise<void> {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const raw = window.localStorage.getItem(LEGACY_ADAPTIVE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, Partial<AdaptiveProfile>>;
+    for (const [key, val] of Object.entries(parsed)) {
+      const subjectId = (val.subjectId ?? key) as SubjectId;
+      const existing = await db.adaptiveProfiles.get(subjectId);
+      if (existing) continue;
+      const base = createDefaultAdaptiveProfile(subjectId);
+      await db.adaptiveProfiles.put({
+        ...base,
+        abilityScore: typeof val.abilityScore === 'number' ? val.abilityScore : base.abilityScore,
+        streak: typeof val.streak === 'number' ? val.streak : 0,
+        firstTryStreak: typeof val.firstTryStreak === 'number' ? val.firstTryStreak : 0,
+        recentAccuracy: Array.isArray(val.recentAccuracy) ? val.recentAccuracy : [],
+        tier: val.tier === 'gentle' || val.tier === 'challenge' ? val.tier : 'standard',
+        updatedAt: val.updatedAt ?? base.updatedAt,
+        evidence: Array.isArray(val.evidence) ? val.evidence : [],
+      });
+    }
+    window.localStorage.removeItem(LEGACY_ADAPTIVE_STORAGE_KEY);
+  } catch {
+    // Keep legacy data untouched if parsing fails
+  }
+}
+
+export async function loadAdaptiveProfile(subjectId: SubjectId): Promise<AdaptiveProfile> {
+  await migrateLegacyAdaptiveProfiles();
+  const row = await db.adaptiveProfiles.get(subjectId);
+  if (!row) return createDefaultAdaptiveProfile(subjectId);
+  return {
+    ...row,
+    firstTryStreak: typeof row.firstTryStreak === 'number' ? row.firstTryStreak : 0,
+    recentAccuracy: Array.isArray(row.recentAccuracy) ? row.recentAccuracy : [],
+    evidence: Array.isArray(row.evidence) ? row.evidence : [],
+  };
+}
+
+export async function loadAllAdaptiveProfiles(): Promise<Record<string, AdaptiveProfile>> {
+  await migrateLegacyAdaptiveProfiles();
+  const rows = await db.adaptiveProfiles.toArray();
+  const map: Record<string, AdaptiveProfile> = {};
+  for (const row of rows) {
+    map[row.subjectId] = {
+      ...row,
+      firstTryStreak: typeof row.firstTryStreak === 'number' ? row.firstTryStreak : 0,
+      recentAccuracy: Array.isArray(row.recentAccuracy) ? row.recentAccuracy : [],
+      evidence: Array.isArray(row.evidence) ? row.evidence : [],
+    };
+  }
+  return map;
+}
+
+export async function saveAdaptiveProfile(profile: AdaptiveProfile): Promise<void> {
+  await db.adaptiveProfiles.put(profile);
+}
+
+/**
+ * Checks whether an adaptive outcome key (`questAttemptId:checkpointId:activityId`)
+ * was already recorded in Dexie. If not, stores it and returns `true`.
+ */
+export async function claimAdaptiveRecordKey(
+  key: string,
+  subjectId: SubjectId,
+  questAttemptId: string
+): Promise<boolean> {
+  return db.transaction('rw', db.adaptiveRecordedKeys, async () => {
+    const existing = await db.adaptiveRecordedKeys.get(key);
+    if (existing) return false;
+    await db.adaptiveRecordedKeys.put({
+      key,
+      subjectId,
+      questAttemptId,
+      recordedAt: new Date().toISOString(),
+    });
+    return true;
+  });
+}
+
+export async function hasAdaptiveRecordKey(key: string): Promise<boolean> {
+  return Boolean(await db.adaptiveRecordedKeys.get(key));
+}
 
 export async function loadAllQuestProgress(): Promise<Record<string, IslandQuestProgress>> {
   const rows = await db.questProgress.toArray();
@@ -280,6 +390,8 @@ export async function resetLocalProgress() {
   await db.battleSessions.clear();
   await db.battleEvents.clear();
   await db.questProgress.clear();
+  await db.adaptiveProfiles.clear();
+  await db.adaptiveRecordedKeys.clear();
 }
 
 export async function getLocalStats() {

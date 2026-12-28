@@ -1,9 +1,11 @@
 import type { SubjectId } from '../types';
+import type { QuestActivityItem } from './discoveryHarbourQuest';
 
 export type AdaptiveTier = 'gentle' | 'standard' | 'challenge';
 export type AdaptiveActivityKind = 'mcq' | 'order' | 'match' | 'short-problem';
 
 export interface AdaptiveEvidence {
+  recordKey?: string;
   objectiveId: string;
   topic: string;
   kind: AdaptiveActivityKind;
@@ -15,9 +17,14 @@ export interface AdaptiveEvidence {
 
 export interface AdaptiveProfile {
   subjectId: SubjectId;
-  abilityScore: number; // 0..100, starts at 50
+  /** Descriptive telemetry only — NEVER overrides the tier state machine. */
+  abilityScore: number;
+  /** Total consecutive correct answers (first-try OR retry). */
   streak: number;
+  /** Consecutive CLEAN first-try correct answers — drives tier promotions ONLY. */
+  firstTryStreak: number;
   recentAccuracy: boolean[];
+  /** Decided exclusively by the state machine. */
   tier: AdaptiveTier;
   updatedAt: string;
   evidence: AdaptiveEvidence[];
@@ -28,74 +35,91 @@ export interface AdaptiveSummary {
   abilityScore: number;
   targetDifficulty: number;
   streak: number;
+  firstTryStreak: number;
   recentAccuracyPct: number;
   totalAnswered: number;
   reviewObjectiveCount: number;
   autoHintOnFirstMiss: boolean;
 }
 
-const STORAGE_KEY = 'learnquest-adaptive-profiles';
-const EVIDENCE_LIMIT = 48;
+export const PROMOTE_TO_STANDARD_STREAK = 3;
+export const PROMOTE_TO_CHALLENGE_STREAK = 5;
+const EVIDENCE_LIMIT = 60;
 
-function loadAll(): Record<string, AdaptiveProfile> {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, Partial<AdaptiveProfile>>;
-    return Object.fromEntries(
-      Object.entries(parsed).map(([key, value]) => [
-        key,
-        {
-          subjectId: (value.subjectId ?? key) as SubjectId,
-          abilityScore: typeof value.abilityScore === 'number' ? value.abilityScore : 50,
-          streak: typeof value.streak === 'number' ? value.streak : 0,
-          recentAccuracy: Array.isArray(value.recentAccuracy) ? value.recentAccuracy : [],
-          tier: computeTier(typeof value.abilityScore === 'number' ? value.abilityScore : 50),
-          updatedAt: value.updatedAt ?? new Date().toISOString(),
-          evidence: Array.isArray(value.evidence) ? value.evidence : [],
-        },
-      ])
-    ) as Record<string, AdaptiveProfile>;
-  } catch {
-    return {};
-  }
-}
+/**
+ * Pure state-machine transition rule.
+ * Tier is decided ONLY by this function — `abilityScore` never overrides it:
+ * - 2 wrong tries on one activity (`!correct` or `failedByTwoMistakes`) => immediately `gentle`.
+ * - Any miss or retry-assisted answer resets `firstTryStreak` to 0.
+ * - From `gentle`, 3 consecutive correct FIRST-TRY answers => `standard` (resets streak to 0).
+ * - From `standard`, 5 consecutive correct FIRST-TRY answers => `challenge`.
+ */
+export function transitionAdaptiveTier(params: {
+  currentTier: AdaptiveTier;
+  currentFirstTryStreak: number;
+  correct: boolean;
+  attemptsUsed: number;
+}): { nextTier: AdaptiveTier; nextFirstTryStreak: number; changed: boolean } {
+  const { currentTier, currentFirstTryStreak, correct, attemptsUsed } = params;
 
-function saveAll(map: Record<string, AdaptiveProfile>): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-export function computeTier(abilityScore: number): AdaptiveTier {
-  if (abilityScore >= 72) return 'challenge';
-  if (abilityScore <= 35) return 'gentle';
-  return 'standard';
-}
-
-export function getTargetDifficulty(abilityScore: number): number {
-  if (abilityScore < 28) return 1;
-  if (abilityScore < 48) return 2;
-  if (abilityScore < 70) return 3;
-  return 4;
-}
-
-export function getAdaptiveProfile(subjectId: SubjectId): AdaptiveProfile {
-  const existing = loadAll()[subjectId];
-  if (existing) {
+  // Immediate drop to Guided on 2 wrong tries on one activity
+  if (!correct && attemptsUsed >= 2) {
     return {
-      ...existing,
-      evidence: existing.evidence ?? [],
-      recentAccuracy: existing.recentAccuracy ?? [],
-      tier: computeTier(existing.abilityScore),
+      nextTier: 'gentle',
+      nextFirstTryStreak: 0,
+      changed: currentTier !== 'gentle',
     };
   }
+
+  // First wrong try or a retry-assisted correct answer breaks the first-try streak
+  if (!correct || attemptsUsed > 1) {
+    return {
+      nextTier: currentTier,
+      nextFirstTryStreak: 0,
+      changed: false,
+    };
+  }
+
+  // Clean first-try correct answer
+  const nextStreak = currentFirstTryStreak + 1;
+  if (currentTier === 'gentle' && nextStreak >= PROMOTE_TO_STANDARD_STREAK) {
+    return { nextTier: 'standard', nextFirstTryStreak: 0, changed: true };
+  }
+  if (currentTier === 'standard' && nextStreak >= PROMOTE_TO_CHALLENGE_STREAK) {
+    return { nextTier: 'challenge', nextFirstTryStreak: 0, changed: true };
+  }
+
+  return {
+    nextTier: currentTier,
+    nextFirstTryStreak: nextStreak,
+    changed: false,
+  };
+}
+
+/**
+ * Builds the canonical once-only adaptive key tied to a quest attempt ID.
+ * A page reload reuses the same `questAttemptId` (preventing duplicate recording),
+ * while a retry generates a new `questAttemptId` (yielding fresh keys).
+ */
+export function makeAdaptiveRecordKey(
+  questAttemptId: string,
+  checkpointId: string,
+  activityId: string
+): string {
+  return `${questAttemptId}:${checkpointId}:${activityId}`;
+}
+
+export function createQuestAttemptId(islandId: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `att-${islandId}-${Date.now()}-${rand}`;
+}
+
+export function createDefaultAdaptiveProfile(subjectId: SubjectId): AdaptiveProfile {
   return {
     subjectId,
     abilityScore: 50,
     streak: 0,
+    firstTryStreak: 0,
     recentAccuracy: [],
     tier: 'standard',
     updatedAt: new Date().toISOString(),
@@ -103,10 +127,84 @@ export function getAdaptiveProfile(subjectId: SubjectId): AdaptiveProfile {
   };
 }
 
+export function getTargetDifficultyForTier(tier: AdaptiveTier): number {
+  if (tier === 'gentle') return 1;
+  if (tier === 'challenge') return 4;
+  return 2;
+}
+
+/**
+ * Applies an answer outcome to an AdaptiveProfile purely (no storage side effects).
+ * Caller persists the returned profile and `recordKey` in Dexie.
+ */
+export function applyAdaptiveOutcome(
+  prev: AdaptiveProfile,
+  outcome: {
+    correct: boolean;
+    attemptsUsed?: number;
+    difficulty?: number;
+    objectiveId?: string;
+    topic?: string;
+    kind?: AdaptiveActivityKind;
+    recordKey?: string;
+  }
+): { profile: AdaptiveProfile; tierChanged: boolean; duplicate: boolean } {
+  const attemptsUsed = Math.max(1, outcome.attemptsUsed ?? 1);
+  const difficulty = Math.max(1, Math.min(4, outcome.difficulty ?? 2));
+  const correct = outcome.correct;
+
+  if (outcome.recordKey && prev.evidence.some(e => e.recordKey === outcome.recordKey)) {
+    return { profile: prev, tierChanged: false, duplicate: true };
+  }
+
+  const transition = transitionAdaptiveTier({
+    currentTier: prev.tier,
+    currentFirstTryStreak: prev.firstTryStreak ?? 0,
+    correct,
+    attemptsUsed,
+  });
+
+  // Descriptive ability score telemetry — NEVER used to decide `tier`.
+  const expected = 0.65 - (difficulty - 1) * 0.1;
+  const observed = correct ? (attemptsUsed === 1 ? 1 : attemptsUsed === 2 ? 0.72 : 0.55) : 0;
+  const confidence = Math.min(0.18, 0.08 + prev.evidence.length * 0.002);
+  const delta = Math.round(((observed - expected) * 24 * confidence) / 0.12);
+  const nextScore = Math.max(10, Math.min(100, prev.abilityScore + delta));
+
+  const recent = [...prev.recentAccuracy, correct].slice(-8);
+  const streak = correct ? prev.streak + 1 : 0;
+  const evidence: AdaptiveEvidence[] = [
+    ...prev.evidence,
+    {
+      recordKey: outcome.recordKey,
+      objectiveId: outcome.objectiveId ?? 'unknown',
+      topic: outcome.topic ?? '',
+      kind: outcome.kind ?? 'mcq',
+      difficulty,
+      correct,
+      attemptsUsed,
+      answeredAt: new Date().toISOString(),
+    },
+  ].slice(-EVIDENCE_LIMIT);
+
+  return {
+    tierChanged: transition.changed,
+    duplicate: false,
+    profile: {
+      subjectId: prev.subjectId,
+      abilityScore: nextScore,
+      streak,
+      firstTryStreak: transition.nextFirstTryStreak,
+      recentAccuracy: recent,
+      tier: transition.nextTier,
+      updatedAt: new Date().toISOString(),
+      evidence,
+    },
+  };
+}
+
 /**
  * Computes recency-weighted review priority for objectives the learner missed.
- * Recent misses weigh more heavily than older ones; subsequent correct answers
- * reduce an objective's review urgency.
  */
 export function getReviewObjectiveIds(profile: AdaptiveProfile): string[] {
   const recentEvidence = profile.evidence.slice(-24);
@@ -114,17 +212,14 @@ export function getReviewObjectiveIds(profile: AdaptiveProfile): string[] {
 
   recentEvidence.forEach((item, idx) => {
     if (!item.objectiveId || item.objectiveId === 'unknown') return;
-    // Recency weight increases smoothly from 0.6 (oldest) to 1.4 (most recent)
     const recencyWeight = 0.6 + (idx / Math.max(1, recentEvidence.length - 1)) * 0.8;
     const prev = scores.get(item.objectiveId) ?? 0;
 
     if (!item.correct) {
       scores.set(item.objectiveId, prev + 1.2 * recencyWeight);
     } else if (item.attemptsUsed >= 2) {
-      // Correct only after a hint/retry: gently lower urgency rather than clearing it
       scores.set(item.objectiveId, Math.max(0, prev - 0.35 * recencyWeight));
     } else if (prev > 0) {
-      // Clean first-try answer clears urgency faster
       scores.set(item.objectiveId, Math.max(0, prev - 1.0 * recencyWeight));
     }
   });
@@ -135,10 +230,6 @@ export function getReviewObjectiveIds(profile: AdaptiveProfile): string[] {
     .map(([id]) => id);
 }
 
-/**
- * Returns accuracy stats grouped by activity kind (`mcq`, `order`, `match`, `short-problem`)
- * so lessons can emphasize formats the learner needs more practice with.
- */
 export function getActivityKindStats(
   profile: AdaptiveProfile
 ): Record<AdaptiveActivityKind, { attempted: number; correct: number; accuracyPct: number }> {
@@ -169,8 +260,9 @@ export function getAdaptiveSummary(profile: AdaptiveProfile): AdaptiveSummary {
   return {
     tier: profile.tier,
     abilityScore: profile.abilityScore,
-    targetDifficulty: getTargetDifficulty(profile.abilityScore),
+    targetDifficulty: getTargetDifficultyForTier(profile.tier),
     streak: profile.streak,
+    firstTryStreak: profile.firstTryStreak ?? 0,
     recentAccuracyPct,
     totalAnswered: profile.evidence.length,
     reviewObjectiveCount: getReviewObjectiveIds(profile).length,
@@ -179,63 +271,40 @@ export function getAdaptiveSummary(profile: AdaptiveProfile): AdaptiveSummary {
 }
 
 /**
- * Records an answer outcome using difficulty-weighted Elo-style scoring.
- * A correct harder question raises ability more than an easy recall question;
- * a missed harder question lowers ability less than missing an easy question.
+ * Selects a distinct replacement activity from the requested tier pool,
+ * preferring the same `objectiveId` and avoiding already-used IDs.
+ * If no distinct tier pool is available for the island, logs a warning and
+ * returns `null` rather than pretending to adapt.
  */
-export function recordAdaptiveOutcome(
-  subjectId: SubjectId,
-  outcome: {
-    correct: boolean;
-    attemptsUsed?: number;
-    difficulty?: number;
-    objectiveId?: string;
-    topic?: string;
-    kind?: AdaptiveActivityKind;
+export function selectTierReplacementActivity(params: {
+  islandId: string;
+  tierPools?: Record<AdaptiveTier, QuestActivityItem[]>;
+  targetTier: AdaptiveTier;
+  objectiveId: string;
+  excludeIds: string[];
+}): { activity: QuestActivityItem | null; adapted: boolean; reason?: string } {
+  const { islandId, tierPools, targetTier, objectiveId, excludeIds } = params;
+  if (!tierPools) {
+    const reason = `Island "${islandId}" has no tier-distinct pool for "${targetTier}"`;
+    console.warn(`[Adaptive] ${reason}`);
+    return { activity: null, adapted: false, reason };
   }
-): AdaptiveProfile {
-  const prev = getAdaptiveProfile(subjectId);
-  const attemptsUsed = Math.max(1, outcome.attemptsUsed ?? 1);
-  const difficulty = Math.max(1, Math.min(4, outcome.difficulty ?? 2));
-  const correct = outcome.correct;
-  const recent = [...prev.recentAccuracy, correct].slice(-8);
-  const streak = correct ? prev.streak + 1 : 0;
 
-  const expected = 0.65 - (difficulty - 1) * 0.1;
-  const observed = correct ? (attemptsUsed === 1 ? 1 : attemptsUsed === 2 ? 0.72 : 0.55) : 0;
-  // Slightly faster responsiveness early on, stabilizing as more evidence is collected
-  const confidence = Math.min(0.18, 0.08 + prev.evidence.length * 0.002);
-  const streakBonus = correct && streak >= 3 ? 2 : 0;
-  const delta = Math.round(((observed - expected) * 24 * confidence) / 0.12) + streakBonus;
-  const nextScore = Math.max(10, Math.min(100, prev.abilityScore + delta));
+  const pool = tierPools[targetTier] ?? [];
+  if (pool.length === 0) {
+    const reason = `Island "${islandId}" has an empty "${targetTier}" pool`;
+    console.warn(`[Adaptive] ${reason}`);
+    return { activity: null, adapted: false, reason };
+  }
 
-  const evidence: AdaptiveEvidence[] = [
-    ...prev.evidence,
-    {
-      objectiveId: outcome.objectiveId ?? 'unknown',
-      topic: outcome.topic ?? '',
-      kind: outcome.kind ?? 'mcq',
-      difficulty,
-      correct,
-      attemptsUsed,
-      answeredAt: new Date().toISOString(),
-    },
-  ].slice(-EVIDENCE_LIMIT);
-
-  const next: AdaptiveProfile = {
-    subjectId,
-    abilityScore: nextScore,
-    streak,
-    recentAccuracy: recent,
-    tier: computeTier(nextScore),
-    updatedAt: new Date().toISOString(),
-    evidence,
+  const excludeSet = new Set(excludeIds);
+  const unused = pool.filter(item => !excludeSet.has(item.id));
+  const candidates = unused.length > 0 ? unused : pool;
+  const sameSkill = candidates.find(item => item.objectiveId === objectiveId);
+  return {
+    activity: sameSkill ?? candidates[0],
+    adapted: true,
   };
-
-  const all = loadAll();
-  all[subjectId] = next;
-  saveAll(all);
-  return next;
 }
 
 export function getAdaptiveBadgeLabel(tier: AdaptiveTier, isSw = false): string {

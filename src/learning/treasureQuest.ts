@@ -83,6 +83,7 @@ export function createInitialQuestProgress(
     guardianCombo: 0,
     crateMissedTopics: [],
     requeuedTopics: [],
+    questAttemptId: `att-${subjectId}-${islandId}-1`,
     crateTransactionId: `crate-${subjectId}-${islandId}`,
     crateOpened: false,
     effortPoints: 0,

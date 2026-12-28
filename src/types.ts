@@ -64,6 +64,8 @@ export interface IslandQuestProgress {
   crateMissedTopics?: string[];
   /** Topics to reinforce after 2 wrong attempts */
   requeuedTopics?: string[];
+  /** Active attempt ID for once-only adaptive recording (same on reload, new on retry) */
+  questAttemptId?: string;
   /** Idempotent transaction key for one-time crate reward grant */
   crateTransactionId?: string;
   crateOpened: boolean;

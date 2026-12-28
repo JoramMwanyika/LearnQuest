@@ -3828,3 +3828,17 @@ body.lq-game-active .game-world-shell{
     height:40px;
   }
 }
+
+/* ── Phase 1 Adaptive Tier Badge Colors ────────────────────────── */
+.adaptive-badge.tier-gentle{
+  background:#dcfce7 !important;
+  color:#166534 !important;
+}
+.adaptive-badge.tier-standard{
+  background:#e0f2fe !important;
+  color:#075985 !important;
+}
+.adaptive-badge.tier-challenge{
+  background:#fef3c7 !important;
+  color:#92400e !important;
+}

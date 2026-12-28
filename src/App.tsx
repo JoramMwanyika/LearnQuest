@@ -13,12 +13,16 @@ import { getOfflineHint, getQuestionTutorHint } from './ai/tutor';
 import { applyVoiceToUtterance, primeSpeechVoices } from './ai/voiceHelper';
 import {
   DEFAULT_INVENTORY,
+  claimAdaptiveRecordKey,
   getLocalStats,
+  loadAdaptiveProfile,
+  loadAllAdaptiveProfiles,
   loadAllMastery,
   loadAllQuestProgress,
   loadInventory,
   loadUserProfile,
   resetLocalProgress,
+  saveAdaptiveProfile,
   saveBattleResult,
   saveInventory,
   saveIslandQuestProgress,
@@ -47,11 +51,14 @@ import TouchJoystick from './components/TouchJoystick';
 import TreasureCrateCard from './components/TreasureCrateCard';
 import type { KitoTutorContext } from './ai/kitoConversation';
 import {
+  applyAdaptiveOutcome,
+  createDefaultAdaptiveProfile,
+  createQuestAttemptId,
   getAdaptiveBadgeLabel,
-  getAdaptiveProfile,
   getReviewObjectiveIds,
-  getTargetDifficulty,
-  recordAdaptiveOutcome,
+  getTargetDifficultyForTier,
+  makeAdaptiveRecordKey,
+  selectTierReplacementActivity,
   type AdaptiveProfile,
 } from './learning/adaptive';
 import {
@@ -172,8 +179,11 @@ export default function App() {
   const [crateReady, setCrateReady] = useState(false);
   const [showHiddenGames, setShowHiddenGames] = useState(false);
   const [showJournal, setShowJournal] = useState(false);
-  const [adaptiveProfile, setAdaptiveProfile] = useState<AdaptiveProfile>(() => getAdaptiveProfile('science'));
-  const [adaptivePlanProfile, setAdaptivePlanProfile] = useState<AdaptiveProfile>(() => getAdaptiveProfile('science'));
+  const [adaptiveProfile, setAdaptiveProfile] = useState<AdaptiveProfile>(() => createDefaultAdaptiveProfile('science'));
+  const [adaptivePlanProfile, setAdaptivePlanProfile] = useState<AdaptiveProfile>(() => createDefaultAdaptiveProfile('science'));
+  const [adaptiveMap, setAdaptiveMap] = useState<Record<string, AdaptiveProfile>>({});
+  const [activityOverrides, setActivityOverrides] = useState<Record<number, QuestActivityItem>>({});
+  const adaptiveInFlightKeysRef = useRef<Set<string>>(new Set());
   const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
@@ -294,17 +304,22 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       await seedLocalLessons(localLessons);
-      const [loadedStats, loadedInv, loadedMastery, loadedProfile, loadedQuests] = await Promise.all([
+      const [loadedStats, loadedInv, loadedMastery, loadedProfile, loadedQuests, loadedAdaptive] = await Promise.all([
         getLocalStats(),
         loadInventory(),
         loadAllMastery(),
         loadUserProfile(),
         loadAllQuestProgress(),
+        loadAllAdaptiveProfiles(),
       ]);
       setStats(loadedStats);
       setInventory(loadedInv);
       setMasteryRecords(loadedMastery);
       setQuestProgressMap(loadedQuests);
+      setAdaptiveMap(loadedAdaptive);
+      const sciProfile = loadedAdaptive.science ?? createDefaultAdaptiveProfile('science');
+      setAdaptiveProfile(sciProfile);
+      setAdaptivePlanProfile(sciProfile);
 
       let signedIn = false;
       try {
@@ -417,8 +432,14 @@ export default function App() {
       void enterGameFullscreen();
     }
     setSubject(id);
-    setAdaptiveProfile(getAdaptiveProfile(id));
-    setAdaptivePlanProfile(getAdaptiveProfile(id));
+    const subjProfile = adaptiveMap[id] ?? createDefaultAdaptiveProfile(id);
+    setAdaptiveProfile(subjProfile);
+    setAdaptivePlanProfile(subjProfile);
+    void loadAdaptiveProfile(id).then(fresh => {
+      setAdaptiveMap(prev => ({ ...prev, [id]: fresh }));
+      setAdaptiveProfile(fresh);
+      setAdaptivePlanProfile(fresh);
+    });
     setBoatIsland(expandedIslandSets[id][0].id);
     setActivePlayIsland(expandedIslandSets[id][0]);
     setPlayMode('sailing');
@@ -442,6 +463,7 @@ export default function App() {
     setBoatIsland(island.id);
     setActivePlayIsland(island);
     setActiveCheckpoint(startCp);
+    setActivityOverrides({});
     setGuardianHits(startCp === 'guardian-bridge' ? existingQuest?.checkpointCorrect ?? 0 : 0);
     setGuardianShieldBroken(Boolean(existingQuest?.guardianShieldBroken));
     setGuardianShieldUp(false);
@@ -618,19 +640,25 @@ export default function App() {
   );
   const questPack = useMemo(
     () => (selected ? buildQuestPackFromPool(subject, selected.id, fullIslandPool, {
-      targetDifficulty: getTargetDifficulty(adaptivePlanProfile.abilityScore),
+      targetTier: adaptivePlanProfile.tier,
+      targetDifficulty: getTargetDifficultyForTier(adaptivePlanProfile.tier),
       reviewObjectiveIds: getReviewObjectiveIds(adaptivePlanProfile),
     }) : null),
     [selected, subject, fullIslandPool, adaptivePlanProfile]
   );
 
-  const activeActivities: QuestActivityItem[] = useMemo(() => {
+  const baseActiveActivities: QuestActivityItem[] = useMemo(() => {
     if (!questPack) return [];
     if (activeCheckpoint === 'final-crate' && crateRetryRound > 0 && questPack.retryPool.length > 0) {
       return [...questPack.retryPool, ...questPack.checkpoints['final-crate']].slice(0, 5);
     }
     return questPack.checkpoints[activeCheckpoint] ?? [];
   }, [questPack, activeCheckpoint, crateRetryRound]);
+
+  const activeActivities: QuestActivityItem[] = useMemo(
+    () => baseActiveActivities.map((item, idx) => activityOverrides[idx] ?? item),
+    [baseActiveActivities, activityOverrides]
+  );
 
   const activeActivity: QuestActivityItem | null = activeActivities[missionStep] ?? null;
   const activeActivityText = useMemo(
@@ -689,6 +717,7 @@ export default function App() {
     setMissedTopicsThisRun([]);
     setCrateFailedSummary(null);
     setShortInput('');
+    setActivityOverrides({});
     if (id === 'guardian-bridge') {
       setGuardianHits(0);
       setGuardianShieldUp(false);
@@ -731,6 +760,7 @@ export default function App() {
     setBoatIsland(island.id);
     setActivePlayIsland(island);
     setActiveCheckpoint(checkpointId);
+    setActivityOverrides({});
     setMissionStep(0);
     setAnswer(null);
     setHint('');
@@ -761,28 +791,114 @@ export default function App() {
     setToast(`Complete ${names[checkpointId]} to open this gate!`);
   }, []);
 
-  function markCurrentActivityCorrect() {
-    if (stepSolved) return;
-    setStepSolved(true);
-    setWrongAttemptsOnStep(0);
-    const prevTier = adaptiveProfile.tier;
-    const updatedAdaptive = recordAdaptiveOutcome(subject, {
-      correct: true, attemptsUsed: wrongAttemptsOnStep + 1,
-      difficulty: activeActivity?.difficulty ?? ({ 'trail-gate': 1, 'puzzle-ruins': 2, 'guardian-bridge': 3, 'final-crate': 4 }[activeCheckpoint]),
-      objectiveId: activeActivity?.objectiveId, topic: activeActivity?.topic, kind: activeActivity?.kind,
+  function recordAdaptiveDecisionOnce(params: {
+    correct: boolean;
+    attemptsUsed: number;
+    activity: QuestActivityItem;
+  }) {
+    if (!selected) return;
+    const { correct, attemptsUsed, activity } = params;
+    const attemptId = activeQuestProgress.questAttemptId || `att-${subject}-${selected.id}-1`;
+    const recordKey = makeAdaptiveRecordKey(attemptId, activeCheckpoint, activity.id);
+
+    if (adaptiveInFlightKeysRef.current.has(recordKey)) return;
+    adaptiveInFlightKeysRef.current.add(recordKey);
+
+    const currentProf = adaptiveMap[subject] ?? adaptiveProfile;
+    const prevTier = currentProf.tier;
+    const difficulty =
+      activity.difficulty ??
+      ({ 'trail-gate': 1, 'puzzle-ruins': 2, 'guardian-bridge': 3, 'final-crate': 4 }[activeCheckpoint]);
+
+    // Check local profile first for instant synchronous UI update (before Next is clicked)
+    const { profile: updatedAdaptive, tierChanged, duplicate } = applyAdaptiveOutcome(currentProf, {
+      correct,
+      attemptsUsed,
+      difficulty,
+      objectiveId: activity.objectiveId,
+      topic: activity.topic,
+      kind: activity.kind,
+      recordKey,
     });
+
+    if (duplicate) return;
+
     setAdaptiveProfile(updatedAdaptive);
+    setAdaptiveMap(prev => ({ ...prev, [subject]: updatedAdaptive }));
+
+    // Replace the NEXT unanswered question when tier drops/changes (length & 4/5 crate rule stay the same)
+    const nextIdx = missionStep + 1;
+    if (tierChanged && nextIdx < baseActiveActivities.length) {
+      const excludeIds = activeActivities.map(a => a.id);
+      const swap = selectTierReplacementActivity({
+        islandId: selected.id,
+        tierPools: questPack?.tierPools,
+        targetTier: updatedAdaptive.tier,
+        objectiveId: activity.objectiveId,
+        excludeIds,
+      });
+      if (swap.activity) {
+        setActivityOverrides(prev => ({ ...prev, [nextIdx]: swap.activity! }));
+      }
+    }
+
     if (updatedAdaptive.tier !== prevTier) {
       setToast(
         updatedAdaptive.tier === 'challenge'
           ? language === 'sw'
-            ? 'Hongera! Umefungua Kiwango cha Juu (Challenge Tier)!'
+            ? 'Hongera! Umefungua Kiwango cha Juu!'
             : 'Level up! You moved up to Challenge Tier!'
-          : language === 'sw'
-            ? `Kiwango kimebadilika: ${getAdaptiveBadgeLabel(updatedAdaptive.tier, true)}`
-            : `Pace adjusted to ${getAdaptiveBadgeLabel(updatedAdaptive.tier, false)}`
+          : updatedAdaptive.tier === 'gentle'
+            ? language === 'sw'
+              ? 'Tumerahisisha swali linalofuata kwa mwongozo zaidi.'
+              : 'Switched to Guided Tier — next question includes extra support.'
+            : language === 'sw'
+              ? `Kiwango kimebadilika: ${getAdaptiveBadgeLabel(updatedAdaptive.tier, true)}`
+              : `Pace adjusted to ${getAdaptiveBadgeLabel(updatedAdaptive.tier, false)}`
       );
     }
+
+    // Persist once-only key and adaptive profile atomically in Dexie
+    void (async () => {
+      const claimed = await claimAdaptiveRecordKey(recordKey, subject, attemptId);
+      if (claimed) {
+        await saveAdaptiveProfile(updatedAdaptive);
+      }
+    })();
+  }
+
+  function handleActivityMistake(activity: QuestActivityItem, nextWrongCount: number) {
+    setGuardianCombo(0);
+    if (nextWrongCount === 1) {
+      recordEffortAttempt(true);
+      return;
+    }
+    // 2 wrong tries on one activity: IMMEDIATELY drop to Guided, record once, swap next question, show extra support!
+    const topicName = getActivityText(activity, language).topic;
+    const nextMissed = missedTopicsThisRun.includes(topicName)
+      ? missedTopicsThisRun
+      : [...missedTopicsThisRun, topicName];
+    setMissedTopicsThisRun(nextMissed);
+    setHint(getActivityText(activity, language).hint);
+    recordEffortAttempt(false);
+    recordStepResultInDexie(missionStep, stepCorrectCount, 0, guardianShieldBroken, nextMissed);
+    recordAdaptiveDecisionOnce({
+      correct: false,
+      attemptsUsed: nextWrongCount,
+      activity,
+    });
+  }
+
+  function markCurrentActivityCorrect() {
+    if (stepSolved || !activeActivity) return;
+    setStepSolved(true);
+    const attemptsUsed = wrongAttemptsOnStep + 1;
+    setWrongAttemptsOnStep(0);
+    recordAdaptiveDecisionOnce({
+      correct: true,
+      attemptsUsed,
+      activity: activeActivity,
+    });
     const nextCorrect = stepCorrectCount + 1;
     setStepCorrectCount(nextCorrect);
 
@@ -810,31 +926,19 @@ export default function App() {
   }
 
   function handleSelectOption(i: number) {
-    if (!activeActivity || stepSolved) return;
+    if (!activeActivity || stepSolved || wrongAttemptsOnStep >= 2) return;
     setAnswer(i);
     if (i === activeActivity.correctAnswer) {
       markCurrentActivityCorrect();
     } else {
       const nextWrong = wrongAttemptsOnStep + 1;
       setWrongAttemptsOnStep(nextWrong);
-      setGuardianCombo(0);
-      if (nextWrong === 1) {
-        recordEffortAttempt(true);
-      } else {
-        // 2nd wrong attempt: show explanation, track topic to revise, and allow moving on cleanly
-        const topicName = activeActivityText?.topic ?? activeActivity.topic;
-        const nextMissed = missedTopicsThisRun.includes(topicName)
-          ? missedTopicsThisRun
-          : [...missedTopicsThisRun, topicName];
-        setMissedTopicsThisRun(nextMissed);
-        recordEffortAttempt(false);
-        recordStepResultInDexie(missionStep, stepCorrectCount, 0, guardianShieldBroken, nextMissed);
-      }
+      handleActivityMistake(activeActivity, nextWrong);
     }
   }
 
   function handleCheckShortProblem() {
-    if (!activeActivity || stepSolved) return;
+    if (!activeActivity || stepSolved || wrongAttemptsOnStep >= 2) return;
     const val = shortInput.trim().toLowerCase();
     const accepted = activeActivity.acceptedAnswers ?? [];
     if (accepted.some(a => val.includes(a))) {
@@ -843,11 +947,7 @@ export default function App() {
     } else {
       const nextWrong = wrongAttemptsOnStep + 1;
       setWrongAttemptsOnStep(nextWrong);
-      recordEffortAttempt(nextWrong === 1);
-      if (nextWrong >= 2) {
-        const topicName = activeActivityText?.topic ?? activeActivity.topic;
-        setMissedTopicsThisRun(prev => prev.includes(topicName) ? prev : [...prev, topicName]);
-      }
+      handleActivityMistake(activeActivity, nextWrong);
     }
   }
 
@@ -948,14 +1048,6 @@ export default function App() {
     const canAdvance = stepSolved || wrongAttemptsOnStep >= 2;
     if (!canAdvance) return;
 
-    if (!stepSolved && wrongAttemptsOnStep >= 2) {
-      setAdaptiveProfile(recordAdaptiveOutcome(subject, {
-        correct: false, attemptsUsed: wrongAttemptsOnStep,
-        difficulty: activeActivity.difficulty ?? ({ 'trail-gate': 1, 'puzzle-ruins': 2, 'guardian-bridge': 3, 'final-crate': 4 }[activeCheckpoint]),
-        objectiveId: activeActivity.objectiveId, topic: activeActivity.topic, kind: activeActivity.kind,
-      }));
-    }
-
     const total = Math.max(1, activeActivities.length);
     if (missionStep < total - 1) {
       const nextStep = missionStep + 1;
@@ -997,7 +1089,8 @@ export default function App() {
       };
       await updateQuestProgress(updated);
       setActiveCheckpoint(nextCp);
-      setAdaptivePlanProfile(getAdaptiveProfile(subject));
+      setActivityOverrides({});
+      setAdaptivePlanProfile(adaptiveMap[subject] ?? adaptiveProfile);
       setMissionStep(0);
       setAnswer(null);
       setHint('');
@@ -1930,7 +2023,20 @@ export default function App() {
                   onClick={() => {
                     setCrateFailedSummary(null);
                     setCrateRetryRound(r => r + 1);
-                    setAdaptivePlanProfile(getAdaptiveProfile(subject));
+                    setActivityOverrides({});
+                    setAdaptivePlanProfile(adaptiveMap[subject] ?? adaptiveProfile);
+                    // Retry gets a brand-new questAttemptId so once-only adaptive keys are fresh
+                    if (selected) {
+                      const nextAttemptId = createQuestAttemptId(selected.id);
+                      void updateQuestProgress({
+                        ...activeQuestProgress,
+                        questAttemptId: nextAttemptId,
+                        checkpointStep: 0,
+                        checkpointCorrect: 0,
+                        crateMissedTopics: [],
+                        updatedAt: new Date().toISOString(),
+                      });
+                    }
                     setMissionStep(0);
                     setStepCorrectCount(0);
                     setMissedTopicsThisRun([]);
@@ -2066,14 +2172,8 @@ export default function App() {
                       {language === 'sw' ? 'Swali' : 'Question'} {missionStep + 1} / {activeActivities.length}
                     </span>
                     <div><i style={{ width: `${((missionStep + 1) / Math.max(1, activeActivities.length)) * 100}%` }}/></div>
-                    <b
-                      title={
-                        language === 'sw'
-                          ? `Alama ya uwezo: ${adaptiveProfile.abilityScore}/100 · Mfululizo: ${adaptiveProfile.streak}`
-                          : `Ability: ${adaptiveProfile.abilityScore}/100 · Streak: ${adaptiveProfile.streak}`
-                      }
-                    >
-                      {getAdaptiveBadgeLabel(adaptiveProfile.tier, language === 'sw')} · {adaptiveProfile.abilityScore}
+                    <b className={`adaptive-badge tier-${adaptiveProfile.tier}`}>
+                      {getAdaptiveBadgeLabel(adaptiveProfile.tier, language === 'sw')}
                     </b>
                   </div>
 
@@ -2090,9 +2190,9 @@ export default function App() {
                       language={language}
                       onSolved={markCurrentActivityCorrect}
                       onEffortAttempt={() => {
-                        setWrongAttemptsOnStep(w => w + 1);
-                        setGuardianCombo(0);
-                        recordEffortAttempt(true);
+                        const nextWrong = wrongAttemptsOnStep + 1;
+                        setWrongAttemptsOnStep(nextWrong);
+                        handleActivityMistake(activeActivity, nextWrong);
                       }}
                     />
                   ) : activeActivity?.kind === 'match' && activeActivity.matchPairs ? (
@@ -2102,9 +2202,9 @@ export default function App() {
                       language={language}
                       onComplete={markCurrentActivityCorrect}
                       onMistake={() => {
-                        setWrongAttemptsOnStep(w => w + 1);
-                        setGuardianCombo(0);
-                        recordEffortAttempt(true);
+                        const nextWrong = wrongAttemptsOnStep + 1;
+                        setWrongAttemptsOnStep(nextWrong);
+                        handleActivityMistake(activeActivity, nextWrong);
                       }}
                     />
                   ) : activeActivity?.kind === 'short-problem' ? (
@@ -2172,10 +2272,10 @@ export default function App() {
                   )}
                 </div>
 
-                {hint && (
+                {(hint || (adaptiveProfile.tier === 'gentle' && activeActivityText?.hint)) && (
                   <div className="hint-card lesson-clean-hint">
                     <Sparkles size={16}/>
-                    <p>{hint}</p>
+                    <p>{hint || activeActivityText?.hint}</p>
                   </div>
                 )}
 
