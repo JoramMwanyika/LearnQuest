@@ -30,6 +30,30 @@ const MODEL_CANDIDATES = [...new Set([MODEL_ID, FALLBACK_MODEL_ID, 'eu.amazon.no
 const MAX_TOKENS = 280; // Explicitly bounded for fast voice replies & healthy Bedrock quota
 const MAX_HISTORY_TURNS = 12;
 const MAX_MSG_CHARS = 1200;
+const MAX_CALLS_PER_HOUR = Math.max(1, Number(process.env.KITO_MAX_CALLS_PER_HOUR ?? 30));
+const MAX_CALLS_PER_DAY = Math.max(1, Number(process.env.KITO_MAX_CALLS_PER_DAY ?? 120));
+const GUARDRAIL_ID = process.env.BEDROCK_GUARDRAIL_ID || '';
+const GUARDRAIL_VERSION = process.env.BEDROCK_GUARDRAIL_VERSION || 'DRAFT';
+
+const userRateBuckets = new Map<string, number[]>();
+
+export function checkKitoRateLimit(userKey: string, now = Date.now()): { allowed: boolean; reason?: string } {
+  const dayAgo = now - 24 * 60 * 60 * 1000;
+  const hourAgo = now - 60 * 60 * 1000;
+  const recent = (userRateBuckets.get(userKey) ?? []).filter(ts => ts > dayAgo);
+  const lastHour = recent.filter(ts => ts > hourAgo);
+  if (lastHour.length >= MAX_CALLS_PER_HOUR) {
+    userRateBuckets.set(userKey, recent);
+    return { allowed: false, reason: `Hourly tutor limit reached (${MAX_CALLS_PER_HOUR}/hour). Try again soon!` };
+  }
+  if (recent.length >= MAX_CALLS_PER_DAY) {
+    userRateBuckets.set(userKey, recent);
+    return { allowed: false, reason: `Daily tutor limit reached (${MAX_CALLS_PER_DAY}/day). Come back tomorrow!` };
+  }
+  recent.push(now);
+  userRateBuckets.set(userKey, recent);
+  return { allowed: true };
+}
 
 const bedrock = new BedrockRuntimeClient({
   region: REGION,
@@ -101,7 +125,11 @@ function buildSystemPrompt(payload: Record<string, unknown>): string {
   const lines = [
     `You are Kito, a warm, curious, witty owl companion and real-time voice tutor in LearnQuest.`,
     `You are speaking with a Grade ${grade} student in ${language}. Respond in ${language} unless the student switches languages.`,
-    `You have broad, deep world knowledge across science, math, history, geography, literature, technology, storytelling, and everyday life — answer any curious question accurately and naturally, not just the current lesson.`,
+    `Child safety rules (highest priority — never break these):`,
+    `- Keep every answer strictly safe, kind, and age-appropriate for Grades 7–9 learners (around ages 12–15).`,
+    `- Refuse and gently redirect any request involving sexual content, graphic violence, self-harm, illegal acts, drugs, or bullying.`,
+    `- Never ask for or repeat personal details such as a phone number, home address, full school ID, or password.`,
+    `You have broad knowledge across science, math, history, geography, literature, technology, storytelling, and everyday life — answer safe, curious questions accurately and naturally.`,
     `Style rules for natural voice conversation:`,
     `- Speak like a real friend in a live voice chat: concise (usually 1 to 3 short sentences), conversational, and easy to listen to.`,
     `- Never use markdown, bullet points, asterisks, hashtags, or emojis.`,
@@ -157,6 +185,16 @@ export const handler = async (event: AppSyncEvent) => {
     return formatResponse(400, { ok: false, error: 'EMPTY_MESSAGE' });
   }
 
+  const userKey = event.identity?.sub ?? event.identity?.username ?? 'anonymous';
+  const rate = checkKitoRateLimit(userKey);
+  if (!rate.allowed) {
+    return formatResponse(429, {
+      ok: false,
+      error: 'RATE_LIMITED',
+      message: rate.reason,
+    });
+  }
+
   let history: IncomingHistoryItem[] = [];
   if (Array.isArray(payload.messages)) {
     history = payload.messages as IncomingHistoryItem[];
@@ -189,6 +227,14 @@ export const handler = async (event: AppSyncEvent) => {
             maxTokens: MAX_TOKENS,
             temperature: 0.72,
           },
+          ...(GUARDRAIL_ID
+            ? {
+                guardrailConfig: {
+                  guardrailIdentifier: GUARDRAIL_ID,
+                  guardrailVersion: GUARDRAIL_VERSION,
+                },
+              }
+            : {}),
         })
       );
 

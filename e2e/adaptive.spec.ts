@@ -44,6 +44,7 @@ test('2 wrong answers drop badge to Guided immediately, reopen serves Guided wit
   const nameInput = page.locator('#explorer-name-input');
   await expect(nameInput).toBeVisible();
   await nameInput.fill('Amina');
+  await page.locator('#parent-consent-checkbox').check();
   await page.getByRole('button', { name: /Save & Start Exploring/i }).click();
 
   // Navigate to Mathematics -> Number Dock

@@ -64,6 +64,7 @@ export default function RegistrationModal({
   );
   const [avatar, setAvatar] = useState(existingProfile?.avatar ?? AVATAR_OPTIONS[0]);
   const [schoolOrTown, setSchoolOrTown] = useState(existingProfile?.schoolOrTown ?? '');
+  const [parentConsent, setParentConsent] = useState(Boolean(existingProfile));
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -237,15 +238,8 @@ export default function RegistrationModal({
         return;
       }
 
-      await onSave({
-        displayName: displayName.trim() || existingProfile?.displayName || trimmedEmail.split('@')[0],
-        email: trimmedEmail,
-        cloudLinked: true,
-        grade,
-        preferredLanguage,
-        avatar,
-        schoolOrTown: schoolOrTown.trim() || undefined,
-      });
+      // Do NOT overwrite the remote cloud profile with empty/default form values.
+      // Let onCloudSynced() pull the saved StudentProfile, gems, badges, and progress first.
       await onCloudSynced();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed. Check your email and password.');
@@ -540,9 +534,51 @@ export default function RegistrationModal({
               />
             </div>
 
+            <div
+              className="register-field"
+              style={{
+                background: 'rgba(14, 135, 192, 0.08)',
+                border: '1px solid rgba(14, 135, 192, 0.28)',
+                borderRadius: '12px',
+                padding: '10px 12px',
+                fontSize: '0.82rem',
+                lineHeight: 1.4,
+              }}
+            >
+              <strong style={{ display: 'block', marginBottom: '4px' }}>
+                {isSw ? 'Ilani ya Faragha na Idhini ya Mzazi' : 'Privacy Notice & Parent/Guardian Consent'}
+              </strong>
+              <p style={{ margin: '0 0 8px', opacity: 0.88 }}>
+                {isSw
+                  ? 'LearnQuest huhifadhi jina, darasa, lugha na maendeleo kwenye kifaa hiki. Barua pepe hutumika tu ukiunda akaunti ya wingu. Hatutangazi wala kuuza taarifa za watoto. (Kagua kulingana na Sheria ya Ulinzi wa Data ya Kenya.)'
+                  : 'LearnQuest stores your display name, grade, language, and progress on this device. Email is only used if you create an optional cloud account to sync progress. We do not sell data or show ads. (Flagged for review against Kenya’s Data Protection Act.)'}
+              </p>
+              <label
+                htmlFor="parent-consent-checkbox"
+                style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', fontWeight: 600 }}
+              >
+                <input
+                  id="parent-consent-checkbox"
+                  type="checkbox"
+                  checked={parentConsent}
+                  onChange={e => setParentConsent(e.target.checked)}
+                  style={{ marginTop: '3px', width: '16px', height: '16px', flexShrink: 0 }}
+                />
+                <span>
+                  {isSw
+                    ? 'Mimi ni mzazi/mlezi (au nimepata idhini yao) kuhifadhi taarifa hizi kwa ajili ya kujifunza.'
+                    : 'I am a parent/guardian (or have their permission) to save these details for learning.'}
+                </span>
+              </label>
+            </div>
+
             {error && <div className="feedback wrong">{error}</div>}
 
-            <button type="submit" className="primary-button register-submit-btn" disabled={busy}>
+            <button
+              type="submit"
+              className="primary-button register-submit-btn"
+              disabled={busy || (!isEditing && !parentConsent)}
+            >
               {isEditing ? <Check size={18} /> : <Sparkles size={18} />}
               <span>
                 {busy

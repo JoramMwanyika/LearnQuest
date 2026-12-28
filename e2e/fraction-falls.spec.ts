@@ -65,6 +65,7 @@ test('Fraction Falls shows specific misconception hints after 1st and 2nd wrong 
 
   // Register learner in English
   await page.locator('#explorer-name-input').fill('Baraka');
+  await page.locator('#parent-consent-checkbox').check();
   await page.getByRole('button', { name: /Save & Start Exploring/i }).click();
 
   // Grant 60 XP so Fraction Falls is unlocked directly

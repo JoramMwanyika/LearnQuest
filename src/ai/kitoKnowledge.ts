@@ -216,6 +216,13 @@ function trimToSpokenSummary(extract: string): string {
   return sentences[0].trim();
 }
 
+export const UNSAFE_CHILD_TOPIC_RE =
+  /\b(porn|pornography|erotic|explicit sex|sexual intercourse|hentai|nude|nudity|suicide|self-harm|kill yourself|how to make a bomb|cocaine|heroin|methamphetamine|drug cartel|mass shooting|gore|decapitation)\b/i;
+
+export function isSafeForChildren(text: string): boolean {
+  return !UNSAFE_CHILD_TOPIC_RE.test(text);
+}
+
 /**
  * Looks up real-world general knowledge on Wikipedia (CORS-enabled, no key needed)
  * so Kito can answer broad questions about science, history, geography, people, tech, and more.
@@ -226,9 +233,10 @@ export async function tryFetchWikipediaKnowledge(
   signal?: AbortSignal
 ): Promise<KnowledgeAnswer | null> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+  if (!isSafeForChildren(rawUserText)) return null;
 
   const query = extractTopicQuery(rawUserText);
-  if (!query) return null;
+  if (!query || !isSafeForChildren(query)) return null;
 
   // Skip generic classroom phrases that should be handled by the local lesson tutor.
   if (/^(this|that|it|this question|the answer|a hint|my answer|next|your name|you|we)\b/i.test(query)) {
@@ -270,7 +278,7 @@ export async function tryFetchWikipediaKnowledge(
     if (!summary?.extract || summary.type === 'disambiguation') return null;
 
     const spoken = trimToSpokenSummary(summary.extract);
-    if (!spoken) return null;
+    if (!spoken || !isSafeForChildren(spoken)) return null;
 
     const followUp =
       language === 'sw'

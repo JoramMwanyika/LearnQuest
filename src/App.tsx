@@ -1802,6 +1802,12 @@ export default function App() {
                           <ArrowLeft size={14} />
                         </button>
                         <button type="button" onClick={async () => {
+                          const ok = window.confirm(
+                            language === 'sw'
+                              ? 'Una uhakika unataka kufuta maendeleo yako yote, vito na tuzo kwenye kifaa hiki? Hatua hii haiwezi kutenduliwa.'
+                              : 'Are you sure you want to erase all progress, gems, and badges on this device? This cannot be undone.'
+                          );
+                          if (!ok) return;
                           await resetLocalProgress();
                           setStats(initialStats);
                           setInventory(DEFAULT_INVENTORY);
@@ -2469,7 +2475,29 @@ export default function App() {
                 <div className="signed-in">
                   <p>Signed in as <b>{user?.signInDetails?.loginId ?? user?.username}</b></p>
                   <button className="primary-button" onClick={async () => { await syncNow(); }}>Synchronise progress</button>
-                  <button className="secondary-button" onClick={() => { signOut?.(); setCloudMessage('Signed out. Your local progress remains on this device.'); }}>Sign out</button>
+                  <button
+                    className="secondary-button"
+                    onClick={async () => {
+                      if (stats.pending > 0) {
+                        const proceed = window.confirm(
+                          `You have ${stats.pending} unsynced item(s). Signing out clears this device's learner data so the next learner on this phone does not inherit or upload your progress. Continue?`
+                        );
+                        if (!proceed) return;
+                      }
+                      signOut?.();
+                      await resetLocalProgress();
+                      setStats(initialStats);
+                      setInventory(DEFAULT_INVENTORY);
+                      setMasteryRecords([]);
+                      setQuestProgressMap({});
+                      setCompletedIds([]);
+                      setUserProfile(null);
+                      setShowRegistration(true);
+                      setCloudMessage('Signed out and cleared local learner data for device privacy.');
+                    }}
+                  >
+                    Sign out
+                  </button>
                 </div>
               )}
             </Authenticator>

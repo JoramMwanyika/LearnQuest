@@ -1,8 +1,18 @@
 import { generateClient } from 'aws-amplify/data';
 import { fetchUserAttributes, getCurrentUser } from 'aws-amplify/auth';
 import type { Schema } from '../../amplify/data/resource';
-import { db, getLocalStats, loadUserProfile, saveUserProfile } from '../offline/db';
-import type { Language, LocalUserProfile } from '../types';
+import {
+  db,
+  getLocalStats,
+  loadInventory,
+  loadUserProfile,
+  saveAdaptiveProfile,
+  saveInventory,
+  saveIslandQuestProgress,
+  saveUserProfile,
+} from '../offline/db';
+import { createDefaultAdaptiveProfile } from '../learning/adaptive';
+import type { Language, LocalUserProfile, SubjectId } from '../types';
 
 let dataClient: ReturnType<typeof generateClient<Schema>> | null = null;
 
@@ -13,7 +23,7 @@ function getClient() {
   return dataClient;
 }
 
-export async function syncUserProfileWithCloud(): Promise<LocalUserProfile | null> {
+export async function syncUserProfileWithCloud(preferRemote = false): Promise<LocalUserProfile | null> {
   const local = await loadUserProfile();
   if (!navigator.onLine) return local;
 
@@ -36,6 +46,19 @@ export async function syncUserProfileWithCloud(): Promise<LocalUserProfile | nul
     const stats = await getLocalStats();
     const listRes = await client.models.StudentProfile.list();
     const remote = listRes.data?.[0];
+
+    // On a fresh sign-in (preferRemote), never overwrite the cloud profile with local defaults.
+    if (remote && (preferRemote || !local)) {
+      const restored = await saveUserProfile({
+        displayName: remote.displayName,
+        email: authEmail,
+        cloudLinked: true,
+        grade: remote.grade,
+        preferredLanguage: (remote.preferredLanguage === 'sw' ? 'sw' : 'en') as Language,
+        avatar: local?.avatar || '🧑🏽‍🎓',
+      });
+      return restored;
+    }
 
     if (local) {
       const merged = await saveUserProfile({
@@ -134,8 +157,70 @@ export async function syncPendingProgress(): Promise<{
   let restored = 0;
   let serverValidated = 0;
 
-  // 0. Sync StudentProfile and restore if signing in on a new device
-  const syncedProfile = await syncUserProfileWithCloud();
+  // 0. Sync StudentProfile and restore if signing in on a new device (prefer remote when local is absent)
+  const syncedProfile = await syncUserProfileWithCloud(true);
+
+  // 0b. Restore Player inventory (gems, stars, equipped gear) from cloud so rewards follow the learner across devices
+  try {
+    const remotePlayers = await client.models.Player.list();
+    const remotePlayer = remotePlayers.data?.[0];
+    if (remotePlayer) {
+      const localInv = await loadInventory();
+      await saveInventory({
+        ...localInv,
+        gems: Math.max(localInv.gems, remotePlayer.gems ?? 0),
+        stars: Math.max(localInv.stars, remotePlayer.stars ?? 0),
+        equippedWeaponId: remotePlayer.equippedWeaponId ?? localInv.equippedWeaponId,
+        equippedShieldId: remotePlayer.equippedShieldId ?? localInv.equippedShieldId,
+        shieldLevel: Math.max(localInv.shieldLevel, remotePlayer.shieldLevel ?? 1),
+      });
+      restored += 1;
+    }
+  } catch {
+    // Keep local inventory intact
+  }
+
+  // 0c. Restore IslandProgress & StudentMastery -> adaptive tier across devices
+  try {
+    const remoteIslands = await client.models.IslandProgress.list();
+    for (const isl of remoteIslands.data ?? []) {
+      if (!isl.bossDefeated && !isl.completedAt) continue;
+      await saveIslandQuestProgress({
+        islandId: isl.islandId,
+        subjectId: isl.subjectId as SubjectId,
+        completedCheckpoints: ['trail-gate', 'puzzle-ruins', 'guardian-bridge', 'final-crate'],
+        currentCheckpoint: 'final-crate',
+        crateOpened: Boolean(isl.bossDefeated || isl.completedAt),
+        effortPoints: 0,
+        retriesCount: 0,
+        updatedAt: isl.completedAt ?? new Date().toISOString(),
+      });
+      restored += 1;
+    }
+  } catch {
+    // Preserve local quest progress
+  }
+
+  try {
+    const remoteMastery = await client.models.StudentMastery.list();
+    for (const m of remoteMastery.data ?? []) {
+      const subId = m.subjectId as SubjectId;
+      const base = createDefaultAdaptiveProfile(subId);
+      const tier = (m.highestDifficulty ?? 2) >= 4
+        ? 'challenge'
+        : (m.highestDifficulty ?? 2) <= 1
+          ? 'gentle'
+          : 'standard';
+      await saveAdaptiveProfile({
+        ...base,
+        tier,
+        abilityScore: Math.max(base.abilityScore, m.masteryScore ?? 50),
+        updatedAt: m.lastPracticedAt ?? base.updatedAt,
+      });
+    }
+  } catch {
+    // Keep local adaptive profile
+  }
 
   // 1. Push local ProgressEvents
   const pendingProgress = await db.progress.filter(e => !e.synced).toArray();
