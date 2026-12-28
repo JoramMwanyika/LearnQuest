@@ -1,5 +1,10 @@
 import Phaser from 'phaser';
 import { isIslandAvailable } from '../content';
+import {
+  WORLD_MAP_ISLAND_ART_OVERRIDES,
+  drawStylisedIsland,
+  getWorldMapIslandCoords,
+} from './worldMapArt';
 import type { Island, Language, PlayerInventoryState, QuestCheckpointId, StudentMasteryRecord, SubjectId } from '../types';
 import type { RewardGrantOutput } from './combat/RewardSystem';
 import { createBossForIsland } from './combat/BossController';
@@ -1132,27 +1137,54 @@ export class WorldMapScene extends Phaser.Scene {
     this.autoSailTarget = null;
   }
 
+  preload() {
+    // Load any optional painted PNG island overrides configured in worldMapArt.ts
+    for (const [id, src] of Object.entries(WORLD_MAP_ISLAND_ART_OVERRIDES)) {
+      if (!src) continue;
+      const key = `wm-island-${id}`;
+      if (!this.textures.exists(key)) {
+        this.load.image(key, src);
+      }
+    }
+  }
+
   create() {
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
     this.cameras.main.setBounds(0, 0, this.worldW, this.worldH);
-    const mapFitZoom = Math.min(1, Math.max(0.56, this.scale.height / 660));
-    this.cameras.main.setZoom(mapFitZoom);
+    const fitZoomFor = (w: number, h: number) =>
+      Math.min(1, Math.max(0.54, Math.min(h / 690, w / 1180)));
+    this.cameras.main.setZoom(fitZoomFor(this.scale.width, this.scale.height));
     this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
-      const z = Math.min(1, Math.max(0.56, gameSize.height / 660));
-      this.cameras.main.setZoom(z);
+      this.cameras.main.setZoom(fitZoomFor(gameSize.width, gameSize.height));
     });
 
-    this.paintBackdrop();
-    this.buildIslands();
+    this.paintBackdrop(reducedMotion);
+    this.buildIslands(reducedMotion);
 
     const startNode = this.islandNodes.find(n => n.island.id === this.world.boatIsland) ?? this.islandNodes[0];
     const bx = startNode ? startNode.dockX - 46 : 380;
     const by = startNode ? startNode.dockY + 18 : 780;
 
     this.boat = this.add.image(bx, by, 'boat-ship').setDepth(12).setScale(0.96);
+    if (!reducedMotion) {
+      this.tweens.add({
+        targets: this.boat,
+        angle: { from: -2.2, to: 2.2 },
+        duration: 1800,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
     this.kito = this.add.image(bx - 55, by - 68, 'kito-sprite').setDepth(14).setScale(0.84);
 
-    this.cameras.main.centerOn(bx + 80, by - 40);
+    // Center view across the central archipelago so Fraction Falls stays clear of the top banner
+    this.cameras.main.centerOn(bx + 180, by - 85);
     this.cameras.main.startFollow(this.boat, true, 0.08, 0.08);
+    this.cameras.main.setFollowOffset(-120, 48);
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.isTransitioning) return;
@@ -1211,32 +1243,74 @@ export class WorldMapScene extends Phaser.Scene {
     }
   }
 
-  private paintBackdrop() {
+  private paintBackdrop(reducedMotion = false) {
     const bg = this.add.graphics().setDepth(0);
-    bg.fillGradientStyle(0x3ba8f5, 0x3ba8f5, 0x9fefff, 0x9fefff, 1);
-    bg.fillRect(0, 0, this.worldW, 210);
-    bg.fillGradientStyle(0x1fc5de, 0x1fc5de, 0x0975b0, 0x0975b0, 1);
-    bg.fillRect(0, 200, this.worldW, this.worldH - 200);
+    // Warm sunlit sky band transitioning into multi-depth coastal ocean
+    bg.fillGradientStyle(0x4cb8f7, 0x4cb8f7, 0x9ef1ff, 0x9ef1ff, 1);
+    bg.fillRect(0, 0, this.worldW, 195);
+    // Shallow sunlit sea -> mid turquoise -> deeper ocean
+    bg.fillGradientStyle(0x28c7df, 0x1cb2d1, 0x0b6aa1, 0x084d80, 1);
+    bg.fillRect(0, 185, this.worldW, this.worldH - 185);
 
-    for (let y = 240; y < this.worldH; y += 52) {
-      bg.lineStyle(2, 0xb8f9ff, 0.14);
-      bg.beginPath();
-      for (let x = 0; x <= this.worldW; x += 24) {
-        const yy = y + Math.sin(x / 55 + y) * 5;
-        if (x === 0) bg.moveTo(x, yy); else bg.lineTo(x, yy);
+    // Subtle upper-left sunlight sheen across the water
+    const sunWash = this.add.graphics().setDepth(0);
+    sunWash.fillStyle(0xbef9ff, 0.16);
+    sunWash.fillEllipse(240, 290, 760, 420);
+    sunWash.fillStyle(0x7beeff, 0.1);
+    sunWash.fillEllipse(940, 620, 820, 480);
+
+    // Layered organic wave-crest highlights
+    const waves = this.add.graphics().setDepth(1);
+    for (let y = 230; y < this.worldH; y += 58) {
+      waves.lineStyle(2, 0xc9faff, 0.12 + ((y % 116) === 0 ? 0.04 : 0));
+      for (let x = ((y * 13) % 140); x < this.worldW; x += 210) {
+        const w = 52 + ((x + y) % 44);
+        waves.beginPath();
+        waves.moveTo(x, y);
+        waves.lineTo(x + w * 0.5, y - 5);
+        waves.lineTo(x + w, y);
+        waves.strokePath();
       }
-      bg.strokePath();
     }
 
-    const cloudCoords = [[280, 95], [760, 75], [1220, 110], [1640, 82]];
-    cloudCoords.forEach(([cx, cy], i) => {
-      const c = this.add.image(cx, cy, 'cloud').setAlpha(0.75).setScale(1.1).setDepth(1);
-      this.tweens.add({ targets: c, x: cx + (i % 2 ? -35 : 35), duration: 9000 + i * 900, yoyo: true, repeat: -1 });
+    // Soft drifting clouds & gentle water shadows
+    const cloudCoords = [
+      [280, 92, 1.05],
+      [760, 76, 1.15],
+      [1260, 108, 1.0],
+      [1660, 82, 1.12],
+      [560, 320, 0.72],
+      [1380, 920, 0.85],
+    ];
+    cloudCoords.forEach(([cx, cy, sc], i) => {
+      const c = this.add.image(cx, cy, 'cloud').setAlpha(cy > 200 ? 0.22 : 0.8).setScale(sc).setDepth(cy > 200 ? 2 : 1);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: c,
+          x: cx + (i % 2 ? -42 : 42),
+          duration: 11000 + i * 1200,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
     });
 
-    for (let i = 0; i < 18; i++) {
-      const s = this.add.image(140 + i * 102, 260 + ((i * 197) % 860), 'sparkle').setAlpha(0.5).setScale(0.55).setDepth(2);
-      this.tweens.add({ targets: s, alpha: 0.12, scale: 0.3, duration: 1300 + (i % 4) * 240, yoyo: true, repeat: -1 });
+    // Specular water sparkles (gentle twinkle)
+    for (let i = 0; i < 16; i++) {
+      const sx = 120 + ((i * 127) % (this.worldW - 240));
+      const sy = 250 + ((i * 179) % (this.worldH - 340));
+      const s = this.add.image(sx, sy, 'sparkle').setAlpha(0.42).setScale(0.5).setDepth(2);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: s,
+          alpha: 0.1,
+          scale: 0.28,
+          duration: 1500 + (i % 4) * 280,
+          yoyo: true,
+          repeat: -1,
+        });
+      }
     }
   }
 
@@ -1303,103 +1377,149 @@ export class WorldMapScene extends Phaser.Scene {
     container.add(g);
   }
 
-  private buildIslands() {
+  private buildIslands(reducedMotion = false) {
     this.islandNodes.forEach(n => n.container.destroy());
     this.islandNodes = [];
 
-    const allCoords = [
-      { x: 410, y: 780 },
-      { x: 790, y: 530 },
-      { x: 1180, y: 375 },
-      { x: 1530, y: 690 },
-      { x: 1130, y: 890 },
-      { x: 520, y: 330 },
-    ];
-    const coords = allCoords.slice(0, Math.max(1, this.world.islands.length));
+    const coords = getWorldMapIslandCoords(this.world.islands.length);
 
+    // Smooth curved quadratic Bézier sailing routes (clockwise, zero crossings)
     const routeG = this.add.graphics().setDepth(3);
-    routeG.lineStyle(5, 0xffe482, 0.45);
-    routeG.beginPath();
-    coords.forEach((p, idx) => idx === 0 ? routeG.moveTo(p.x - 105, p.y + 38) : routeG.lineTo(p.x - 105, p.y + 38));
-    routeG.strokePath();
+    const centerX = 960;
+    const centerY = 635;
     coords.slice(0, -1).forEach((p, idx) => {
       const n = coords[idx + 1];
-      for (let j = 1; j < 7; j++) {
-        routeG.fillStyle(0xffea8a, 0.85).fillCircle(
-          Phaser.Math.Linear(p.x - 105, n.x - 105, j / 7),
-          Phaser.Math.Linear(p.y + 38, n.y + 38, j / 7),
-          4.5
-        );
-      }
+      const sx = p.x - 104;
+      const sy = p.y + 38;
+      const ex = n.x - 104;
+      const ey = n.y + 38;
+      const midX = (sx + ex) / 2;
+      const midY = (sy + ey) / 2;
+      // Bow outward gently away from the central lagoon for graceful curved paths
+      const dx = midX - centerX;
+      const dy = midY - centerY;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const ctrlX = midX + (dx / len) * 58;
+      const ctrlY = midY + (dy / len) * 58;
+
+      const curve = new Phaser.Curves.QuadraticBezier(
+        new Phaser.Math.Vector2(sx, sy),
+        new Phaser.Math.Vector2(ctrlX, ctrlY),
+        new Phaser.Math.Vector2(ex, ey)
+      );
+
+      // Soft translucent wake ribbon
+      routeG.lineStyle(8, 0x06385f, 0.2);
+      curve.draw(routeG, 28);
+      // Pearl dashed nautical dots
+      curve.getSpacedPoints(12).forEach((pt, dotIdx) => {
+        if (dotIdx === 0 || dotIdx === 12) return;
+        routeG.fillStyle(0xffe991, 0.88).fillCircle(pt.x, pt.y, dotIdx % 2 === 0 ? 4.8 : 3.2);
+      });
     });
 
     this.world.islands.forEach((island, i) => {
       const pt = coords[i % coords.length];
       const comingSoon = !isIslandAvailable(island.id);
       const locked = comingSoon || (island.requiredXp > this.world.xp && island.requiredXp !== 0);
+      const isCurrent = island.id === this.world.boatIsland;
       const completed = this.world.completedIds.includes(island.id);
       const isSw = this.world.language === 'sw';
       const container = this.add.container(pt.x, pt.y).setDepth(6);
 
-      const art = this.add.image(0, 0, `island-style-${i % 4}`).setScale(1.06);
-      container.add(art);
-      this.drawSubjectTopper(container, i);
+      // Render painted PNG override if registered, otherwise crisp stylised procedural art
+      const pngKey = `wm-island-${island.id}`;
+      if (WORLD_MAP_ISLAND_ART_OVERRIDES[island.id] && this.textures.exists(pngKey)) {
+        const png = this.add.image(0, -18, pngKey).setDisplaySize(270, 202);
+        if (locked) png.setAlpha(0.76);
+        container.add(png);
+      } else {
+        drawStylisedIsland({
+          scene: this,
+          container,
+          islandId: island.id,
+          subject: this.world.subject,
+          index: i,
+          reducedMotion,
+          muted: locked,
+        });
+      }
 
       if (!locked) {
-        const dockGlow = this.add.circle(-104, 38, 16, 0xffdf68, 0.55);
-        this.tweens.add({ targets: dockGlow, scale: 1.45, alpha: 0.15, duration: 1100, yoyo: true, repeat: -1 });
+        const dockGlow = this.add.circle(-104, 38, isCurrent ? 22 : 16, 0xffdf68, isCurrent ? 0.7 : 0.45);
         container.add(dockGlow);
+        if (!reducedMotion) {
+          this.tweens.add({
+            targets: dockGlow,
+            scale: isCurrent ? 1.65 : 1.38,
+            alpha: 0.14,
+            duration: isCurrent ? 950 : 1300,
+            yoyo: true,
+            repeat: -1,
+          });
+        }
       } else {
-        art.setAlpha(0.76);
-        const lockBg = this.add.circle(0, -18, 22, 0x2f4352, 0.92).setStrokeStyle(3, 0xb7cad8);
-        const lockTxt = this.add.text(0, -18, '🔒', { fontSize: '20px' }).setOrigin(0.5);
+        // Subtle atmospheric veil & carved stone lock badge
+        const lockBg = this.add.circle(0, -4, 22, 0x263a4a, 0.92).setStrokeStyle(3, 0xd4e2ec);
+        const lockTxt = this.add.text(0, -4, '🔒', { fontSize: '19px' }).setOrigin(0.5);
         container.add([lockBg, lockTxt]);
       }
 
-      const numBadge = this.add.circle(-68, -56, 17, completed ? 0x2ba84a : locked ? 0x62788a : 0x1b7fe0)
-        .setStrokeStyle(3, 0xffe06b);
-      const numText = this.add.text(-68, -56, `${i + 1}`, {
+      // Island number badge
+      const numBadge = this.add.circle(
+        -74,
+        -56,
+        18,
+        completed ? 0x2ba84a : isCurrent ? 0xf59e0b : locked ? 0x5c7385 : 0x1b7fe0
+      ).setStrokeStyle(3, isCurrent ? 0xfff5b8 : 0xffe06b);
+      const numText = this.add.text(-74, -56, `${i + 1}`, {
         fontFamily: 'Fredoka, sans-serif', fontSize: '16px', fontStyle: 'bold', color: '#ffffff',
       }).setOrigin(0.5);
 
-      const banner = this.add.rectangle(0, 92, Math.max(150, island.name.length * 9), 34, 0xfff3d4, 0.96)
-        .setStrokeStyle(2.5, 0xa36124);
-      const title = this.add.text(0, locked ? 85 : 92, island.name, {
-        fontFamily: 'Fredoka, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#3c1e07',
+      // Parchment island name banner + status line
+      const bannerW = Math.max(166, island.name.length * 10);
+      const banner = this.add.rectangle(0, 72, bannerW, locked ? 42 : 34, locked ? 0xe8edf2 : 0xfff4d6, 0.97)
+        .setStrokeStyle(2.5, isCurrent ? 0xe59b14 : locked ? 0x6c8092 : 0xa36124);
+      const title = this.add.text(0, locked ? 63 : 72, island.name, {
+        fontFamily: 'Fredoka, sans-serif', fontSize: '14px', fontStyle: 'bold', color: locked ? '#2a3d4f' : '#3c1e07',
       }).setOrigin(0.5);
       container.add([numBadge, numText, banner, title]);
 
       if (comingSoon) {
-        const soonTxt = this.add.text(0, 100, isSw ? 'Inakuja hivi karibuni' : 'Coming soon', {
-          fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#6b4d2a',
+        const soonTxt = this.add.text(0, 81, isSw ? 'Inakuja hivi karibuni' : 'Coming soon', {
+          fontFamily: 'Nunito, sans-serif', fontSize: '11.5px', fontStyle: 'bold', color: '#4d6073',
         }).setOrigin(0.5);
         container.add(soonTxt);
       } else if (locked) {
         const req = this.add.text(
           0,
-          100,
+          81,
           isSw ? `Inafunguka kwa ⭐ ${island.requiredXp} XP` : `Unlocks at ⭐ ${island.requiredXp} XP`,
           {
-            fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#9c4e0c',
+            fontFamily: 'Nunito, sans-serif', fontSize: '11.5px', fontStyle: 'bold', color: '#9c4e0c',
           }
         ).setOrigin(0.5);
         container.add(req);
       } else {
-        const stars = this.add.text(0, 70, completed ? '★ ★ ★' : '★ ☆ ☆', {
+        const stars = this.add.text(0, 48, completed ? '★ ★ ★' : '★ ☆ ☆', {
           fontFamily: 'sans-serif', fontSize: '16px', color: '#ffd845', stroke: '#6c3906', strokeThickness: 4,
         }).setOrigin(0.5);
         container.add(stars);
       }
 
-      container.setSize(250, 190);
-      container.setInteractive(new Phaser.Geom.Rectangle(-125, -95, 250, 190), Phaser.Geom.Rectangle.Contains);
+      container.setSize(260, 200);
+      container.setInteractive(new Phaser.Geom.Rectangle(-130, -100, 260, 200), Phaser.Geom.Rectangle.Contains);
       container.on('pointerover', () => {
         this.input.setDefaultCursor('pointer');
-        this.tweens.add({ targets: container, scale: 1.05, duration: 150 });
+        if (!reducedMotion) {
+          this.tweens.add({ targets: container, scale: 1.055, duration: 150, ease: 'Quad.easeOut' });
+        }
       });
       container.on('pointerout', () => {
         this.input.setDefaultCursor('default');
-        this.tweens.add({ targets: container, scale: 1, duration: 150 });
+        if (!reducedMotion) {
+          this.tweens.add({ targets: container, scale: 1, duration: 150, ease: 'Quad.easeOut' });
+        }
       });
       container.on('pointerdown', () => {
         this.flyToIsland(island.id, true);

@@ -2055,6 +2055,22 @@ body.lq-game-active .game-world-shell{
   }
 }
 
+/* World Map HUD action label readability & touch-target floor */
+.ctrl-action-btn{min-width:48px;min-height:48px}
+.ctrl-action-btn small{max-width:118px;white-space:normal;line-height:1.12;text-align:center}
+@media(max-height:500px) and (orientation:landscape){
+  .overview-title-wrap{
+    position:fixed;
+    top:6px;
+    left:50%;
+    transform:translateX(-50%) scale(.74);
+    transform-origin:top center;
+    margin:0;
+    z-index:22;
+    pointer-events:none;
+  }
+}
+
 /* Game-style 3D flash-card pop-up subject carousel */
 .flash-deck-wrap{
   position:relative;
