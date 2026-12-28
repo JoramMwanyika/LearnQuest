@@ -2055,10 +2055,192 @@ body.lq-game-active .game-world-shell{
   }
 }
 
-/* Game-style side-scrolling subject carousel */
-@media(min-width:1081px){.subject-islands-grid{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:22px 10px 24px;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#ffd265 #174f79}.subject-island-card{flex:0 0 clamp(220px,20vw,275px);scroll-snap-align:start}.subject-card-icon{display:none}}
-@media(max-width:1080px){.subject-islands-grid{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:22px 5px 22px;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#ffd265 #174f79}.subject-island-card{flex:0 0 min(78vw,300px);scroll-snap-align:center}.island-art-window{height:155px}.subject-card-icon{display:none}}
-@media(max-width:520px){.subject-island-card{flex-basis:82vw;max-width:310px}.subject-islands-grid{margin:0 -4px;padding-inline:4px}.island-art-window{height:145px}}
+/* Game-style 3D flash-card pop-up subject carousel */
+.flash-deck-wrap{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  min-width:0;
+}
+.flash-deck-track,
+.subject-islands-grid{
+  display:flex;
+  align-items:stretch;
+  width:100%;
+  overflow-x:auto;
+  overflow-y:visible;
+  scroll-snap-type:x mandatory;
+  scroll-behavior:smooth;
+  perspective:1100px;
+  perspective-origin:50% 45%;
+  gap:clamp(14px,2vw,26px);
+  padding:34px max(24px,calc(50% - 148px)) 32px;
+  overscroll-behavior-x:contain;
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+}
+.flash-deck-track::-webkit-scrollbar,
+.subject-islands-grid::-webkit-scrollbar{
+  display:none;
+}
+.subject-island-card{
+  --fc-scale:1;
+  --fc-lift:0px;
+  --fc-tilt:0deg;
+  --fc-opacity:1;
+  --fc-z:1;
+  position:relative;
+  z-index:var(--fc-z);
+  flex:0 0 clamp(248px,24vw,296px);
+  scroll-snap-align:center;
+  transform:translateY(var(--fc-lift)) scale(var(--fc-scale)) rotateY(var(--fc-tilt));
+  transform-origin:center center;
+  opacity:var(--fc-opacity);
+  will-change:transform,opacity;
+  transition:
+    transform .22s cubic-bezier(.22,1,.36,1),
+    box-shadow .26s ease,
+    border-color .22s ease,
+    opacity .22s ease;
+  overflow:visible;
+}
+.subject-island-card::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:24px;
+  background:linear-gradient(125deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,0) 38%,rgba(255,255,255,0) 100%);
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .25s ease;
+  z-index:3;
+}
+.subject-island-card.is-centered{
+  border-color:#fff5b8;
+  box-shadow:
+    0 0 0 3px rgba(255,222,102,.88),
+    0 0 34px rgba(255,212,84,.68),
+    0 24px 44px rgba(4,24,52,.58);
+}
+.subject-island-card.is-centered::before{
+  opacity:1;
+}
+.subject-island-card:hover{
+  transform:translateY(calc(var(--fc-lift) - 8px)) scale(calc(var(--fc-scale) + 0.03)) rotateY(0deg);
+  opacity:1;
+  z-index:30;
+}
+.subject-island-card.is-coming-soon .island-art-window img{
+  filter:saturate(.55) brightness(.84);
+}
+.coming-soon-ribbon{
+  position:absolute;
+  left:50%;
+  bottom:10px;
+  transform:translateX(-50%);
+  z-index:4;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:4px 10px;
+  border-radius:999px;
+  background:rgba(10,32,62,.82);
+  border:1.5px solid rgba(255,244,184,.7);
+  color:#fff6cc;
+  font:800 11px/1 'Nunito',sans-serif;
+  letter-spacing:.02em;
+  white-space:nowrap;
+  backdrop-filter:blur(6px);
+  box-shadow:0 4px 12px rgba(0,0,0,.35);
+}
+.flash-nav-btn{
+  position:absolute;
+  top:50%;
+  transform:translateY(-56%);
+  z-index:35;
+  width:46px;
+  height:46px;
+  border-radius:999px;
+  border:2.5px solid rgba(255,244,184,.88);
+  background:linear-gradient(180deg,rgba(25,94,162,.94),rgba(10,48,96,.94));
+  color:#fff6cf;
+  display:grid;
+  place-items:center;
+  box-shadow:0 8px 20px rgba(4,22,48,.48),inset 0 2px 0 rgba(255,255,255,.35);
+  transition:transform .16s ease,filter .16s ease,opacity .16s ease;
+}
+.flash-nav-btn.is-prev{left:6px}
+.flash-nav-btn.is-next{right:6px}
+.flash-nav-btn:hover:not(:disabled){
+  transform:translateY(-56%) scale(1.08);
+  filter:brightness(1.12);
+}
+.flash-nav-btn:disabled{
+  opacity:.35;
+  cursor:default;
+}
+.flash-deck-dots{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  padding:2px 0 4px;
+}
+.flash-dot{
+  width:9px;
+  height:9px;
+  padding:0;
+  border:0;
+  border-radius:999px;
+  background:rgba(255,255,255,.45);
+  box-shadow:0 2px 6px rgba(0,0,0,.28);
+  transition:width .24s cubic-bezier(.22,1,.36,1),background-color .2s ease;
+}
+.flash-dot.is-active{
+  width:28px;
+  background:linear-gradient(90deg,#ffe97d,#ffae18);
+}
+.subject-card-icon{display:none}
+@media(max-width:1080px){
+  .flash-deck-track,
+  .subject-islands-grid{
+    padding:28px max(18px,calc(50% - 140px)) 24px;
+  }
+  .subject-island-card{flex:0 0 min(74vw,286px)}
+  .island-art-window{height:152px}
+  .flash-nav-btn{width:40px;height:40px}
+}
+@media(max-width:520px){
+  .flash-deck-track,
+  .subject-islands-grid{
+    padding:24px calc(50% - 39vw) 20px;
+    gap:14px;
+  }
+  .subject-island-card{flex:0 0 78vw;max-width:296px}
+  .island-art-window{height:142px}
+  .flash-nav-btn{display:none}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .flash-deck-track,
+  .subject-islands-grid{
+    padding:16px max(16px,calc(50% - 96px)) 14px;
+    gap:14px;
+  }
+  .subject-island-card{flex:0 0 192px;border-radius:18px}
+  .island-art-window{height:82px;border-radius:16px 16px 0 0}
+  .flash-nav-btn{width:34px;height:34px}
+}
+@media(prefers-reduced-motion:reduce){
+  .subject-island-card{
+    transform:none!important;
+    opacity:1!important;
+    transition:none!important;
+  }
+  .flash-deck-track,.subject-islands-grid{scroll-behavior:auto}
+}
 
 
 .theme-music-toggle{white-space:nowrap}.theme-music-game-toggle{flex:none}.theme-music-game-toggle[aria-pressed=true]{background:linear-gradient(180deg,#ffdf70,#e99a22);color:#4b2707;border-color:#fff2bd}@media(max-width:520px){.theme-music-toggle span{display:none}.landing-actions{gap:6px}.theme-music-game-toggle{width:40px;height:40px}}

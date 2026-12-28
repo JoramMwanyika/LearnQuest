@@ -39,6 +39,7 @@ import { generateAIQuestionsForIsland, getQuestionsForIsland, getQuestionExplana
 import type { QuestionSource } from './ai/questionGenerator';
 import ArmoryModal from './components/ArmoryModal';
 import DiscoveryJournalModal from './components/DiscoveryJournalModal';
+import SubjectFlashDeck from './components/SubjectFlashDeck';
 import HiddenIslandGameModal from './components/HiddenIslandGameModal';
 import IslandQuestBar from './components/IslandQuestBar';
 import { hasComebackTreasure } from './learning/discoveryJournal';
@@ -1625,51 +1626,18 @@ export default function App() {
               </div>
             </header>
 
-            <section className="subject-islands-grid" aria-label="Subject worlds">
-              {subjects.map(item => {
-                const art = subjectArtwork[item.id] ?? { image: islandScience, pos: 'center 42%' };
-                const completedCount = (stats.bySubject[item.id] ?? []).length;
-                const starsEarned = Math.min(60, completedCount * 15);
-                const isSelected = subject === item.id;
-                const available = isSubjectAvailable(item.id);
-                return (
-                  <article
-                    key={item.id}
-                    className={`subject-island-card card-${item.id} ${isSelected ? 'is-featured' : ''} ${!available ? 'is-coming-soon' : ''}`}
-                    style={{ '--card-color': item.color, '--card-accent': item.accent } as CSSProperties}
-                    onClick={() => chooseSubject(item.id)}
-                  >
-                    <div className="island-ribbon-banner">
-                      <span>{language === 'sw' ? item.sw : item.name}</span>
-                    </div>
-
-                    <span className="subject-card-icon" aria-hidden="true">{item.icon}</span>
-
-                    <div className="island-art-window">
-                      <img src={art.image} alt={item.name} style={{ objectPosition: art.pos }} />
-                    </div>
-
-                    <div className="island-card-body">
-                      <p className="island-card-desc">
-                        {language === 'sw' ? item.swDescription : item.description}
-                      </p>
-                      <div className="island-star-row">
-                        <Star size={18} fill="#ffd84b" stroke="#995605" strokeWidth={2} />
-                        <span>{starsEarned} / 60</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="explore-gold-btn"
-                        onClick={e => { e.stopPropagation(); chooseSubject(item.id); }}
-                      >
-                        <span>{isSubjectAvailable(item.id) ? t.exploreBtn : t.comingSoon}</span>
-                        {isSubjectAvailable(item.id) ? <ChevronRight size={17} strokeWidth={3} /> : <Lock size={15} strokeWidth={2.5} />}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </section>
+            <SubjectFlashDeck
+              items={subjects}
+              selectedSubject={subject}
+              language={language}
+              artworkMap={subjectArtwork}
+              fallbackImage={islandScience}
+              completedBySubject={stats.bySubject}
+              isAvailable={isSubjectAvailable}
+              exploreLabel={t.exploreBtn}
+              comingSoonLabel={t.comingSoon}
+              onSelect={chooseSubject}
+            />
 
             <footer className="subjects-footer">
               <div className="wood-progress-plaque">
