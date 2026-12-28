@@ -1554,9 +1554,16 @@ export class WorldMapScene extends Phaser.Scene {
           this.world.onSailIslandChange?.(near.island);
         }
         const locked = near.island.requiredXp > this.world.xp && near.island.requiredXp !== 0;
+        const isSw = this.world.language === 'sw';
         this.world.onNearInteractable?.({
           kind: 'dock',
-          label: locked ? `Locked (${near.island.requiredXp} XP)` : `Alight at ${near.island.name}`,
+          label: locked
+            ? isSw
+              ? `Imefungwa (${near.island.requiredXp} XP)`
+              : `Locked (${near.island.requiredXp} XP)`
+            : isSw
+              ? `Shuka ${near.island.name}`
+              : `Alight at ${near.island.name}`,
           island: near.island,
         });
       } else {
@@ -2739,12 +2746,13 @@ export class IslandExploreScene extends Phaser.Scene {
     this.kito.setFlipX(this.alex.flipX);
 
     let nextPrompt: InteractPrompt | null = null;
+    const isSw = this.world.language === 'sw';
     if (Math.abs(this.alex.x - this.design.npcPos.x) < 125 && Math.abs(this.alex.y - this.design.npcPos.y) < 140) {
-      nextPrompt = { kind: 'npc', label: 'Start Challenges (!)', island: this.island };
+      nextPrompt = { kind: 'npc', label: isSw ? 'Anza Changamoto (!)' : 'Start Challenges (!)', island: this.island };
     } else if (!this.chestOpened && Math.abs(this.alex.x - this.design.chestPos.x) < 110 && Math.abs(this.alex.y - this.design.chestPos.y) < 120) {
-      nextPrompt = { kind: 'chest', label: 'Open Chest' };
+      nextPrompt = { kind: 'chest', label: isSw ? 'Fungua Sanduku' : 'Open Chest' };
     } else if (Math.abs(this.alex.x - this.dockX) < 120) {
-      nextPrompt = { kind: 'boat', label: 'Board Sailboat' };
+      nextPrompt = { kind: 'boat', label: isSw ? 'Panda Mashua' : 'Board Sailboat' };
     }
     const promptKey = nextPrompt ? `${nextPrompt.kind}:${nextPrompt.label}` : 'none';
     if (promptKey !== this.lastPromptKey) {

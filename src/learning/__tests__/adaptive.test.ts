@@ -175,10 +175,10 @@ describe('Number Dock Tier-Distinct Question Selection', () => {
     const strugglingIds = strugglingPack!.checkpoints['trail-gate'].map(q => q.id);
     const strongIds = strongPack!.checkpoints['trail-gate'].map(q => q.id);
 
-    // Quest lengths remain 4 / 4 / 5 / 5
-    expect(strugglingPack!.checkpoints['trail-gate']).toHaveLength(4);
-    expect(strugglingPack!.checkpoints['puzzle-ruins']).toHaveLength(4);
-    expect(strugglingPack!.checkpoints['guardian-bridge']).toHaveLength(5);
+    // Phase 2 Mathematics quest lengths are 3 / 3 / 3 / 5 (crate still needs 4/5)
+    expect(strugglingPack!.checkpoints['trail-gate']).toHaveLength(3);
+    expect(strugglingPack!.checkpoints['puzzle-ruins']).toHaveLength(3);
+    expect(strugglingPack!.checkpoints['guardian-bridge']).toHaveLength(3);
     expect(strugglingPack!.checkpoints['final-crate']).toHaveLength(5);
 
     // Zero overlap between Guided and Challenge pools

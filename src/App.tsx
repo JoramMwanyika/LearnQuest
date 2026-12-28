@@ -7,7 +7,7 @@ import {
 import { Authenticator } from '@aws-amplify/ui-react';
 import { getCurrentUser } from 'aws-amplify/auth';
 import { Hub } from 'aws-amplify/utils';
-import { labels } from './content';
+import { isIslandAvailable, isSubjectAvailable, labels } from './content';
 import { expandedIslandSets, expandedSubjects as subjects, localLessons } from './curriculum';
 import { getOfflineHint, getQuestionTutorHint } from './ai/tutor';
 import { applyVoiceToUtterance, primeSpeechVoices } from './ai/voiceHelper';
@@ -175,6 +175,7 @@ export default function App() {
   const [stepCorrectCount, setStepCorrectCount] = useState(0);
   const [missedTopicsThisRun, setMissedTopicsThisRun] = useState<string[]>([]);
   const [crateRetryRound, setCrateRetryRound] = useState(0);
+  const [failedCrateIds, setFailedCrateIds] = useState<string[]>([]);
   const [shortInput, setShortInput] = useState('');
   const [crateFailedSummary, setCrateFailedSummary] = useState<string[] | null>(null);
   const [crateReady, setCrateReady] = useState(false);
@@ -427,6 +428,14 @@ export default function App() {
   }
 
   function chooseSubject(id: SubjectId) {
+    if (!isSubjectAvailable(id)) {
+      setToast(
+        language === 'sw'
+          ? 'Somo hili linakuja hivi karibuni! Kwa sasa jaribu Hisabati (Number Dock na Fraction Falls).'
+          : 'This subject is coming soon! For now, explore Mathematics (Number Dock & Fraction Falls).'
+      );
+      return;
+    }
     setDismissLandscapePrompt(false);
     userExitedFullscreenRef.current = false;
     if (detectPhoneViewport()) {
@@ -452,6 +461,14 @@ export default function App() {
   }
 
   const openIsland = useCallback((island: Island) => {
+    if (!isIslandAvailable(island.id)) {
+      setToast(
+        language === 'sw'
+          ? `${island.name}: Inakuja hivi karibuni!`
+          : `${island.name}: Coming soon!`
+      );
+      return;
+    }
     if (island.requiredXp > statsXpRef.current && island.requiredXp !== 0) {
       setToast(`Earn ${island.requiredXp - statsXpRef.current} more XP to unlock ${island.name}.`);
       return;
@@ -647,8 +664,9 @@ export default function App() {
       targetDifficulty: getTargetDifficultyForTier(adaptivePlanProfile.tier),
       reviewObjectiveIds: getReviewObjectiveIds(adaptivePlanProfile),
       shuffleSeed: crateRetryRound + questionRound,
+      excludeCrateIds: failedCrateIds,
     }) : null),
-    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound]
+    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound, failedCrateIds]
   );
 
   const baseActiveActivities: QuestActivityItem[] = useMemo(() => {
@@ -955,6 +973,10 @@ export default function App() {
     } else {
       const nextWrong = wrongAttemptsOnStep + 1;
       setWrongAttemptsOnStep(nextWrong);
+      const misconceptionFb = activeActivity.wrongOptionFeedback?.[i];
+      if (misconceptionFb) {
+        setHint(language === 'sw' ? misconceptionFb.explanationSw : misconceptionFb.explanation);
+      }
       handleActivityMistake(activeActivity, nextWrong);
     }
   }
@@ -1085,6 +1107,7 @@ export default function App() {
 
     // Treasure Crate requires 4/5 correct to open!
     if (activeCheckpoint === 'final-crate' && stepCorrectCount < Math.min(4, total)) {
+      setFailedCrateIds(activeActivities.map(a => a.id));
       setCrateFailedSummary(
         missedTopicsThisRun.length > 0
           ? missedTopicsThisRun
@@ -1562,10 +1585,11 @@ export default function App() {
                 const completedCount = (stats.bySubject[item.id] ?? []).length;
                 const starsEarned = Math.min(60, completedCount * 15);
                 const isSelected = subject === item.id;
+                const available = isSubjectAvailable(item.id);
                 return (
                   <article
                     key={item.id}
-                    className={`subject-island-card card-${item.id} ${isSelected ? 'is-featured' : ''}`}
+                    className={`subject-island-card card-${item.id} ${isSelected ? 'is-featured' : ''} ${!available ? 'is-coming-soon' : ''}`}
                     style={{ '--card-color': item.color, '--card-accent': item.accent } as CSSProperties}
                     onClick={() => chooseSubject(item.id)}
                   >
@@ -1592,8 +1616,8 @@ export default function App() {
                         className="explore-gold-btn"
                         onClick={e => { e.stopPropagation(); chooseSubject(item.id); }}
                       >
-                        <span>{t.exploreBtn}</span>
-                        <ChevronRight size={17} strokeWidth={3} />
+                        <span>{isSubjectAvailable(item.id) ? t.exploreBtn : t.comingSoon}</span>
+                        {isSubjectAvailable(item.id) ? <ChevronRight size={17} strokeWidth={3} /> : <Lock size={15} strokeWidth={2.5} />}
                       </button>
                     </div>
                   </article>
@@ -1932,27 +1956,27 @@ export default function App() {
                   <span className="ctrl-action-circle">
                     {playMode === 'sailing' ? <Anchor size={22} /> : <Hand size={22} />}
                   </span>
-                  <small>{nearPrompt ? nearPrompt.label : playMode === 'sailing' ? 'Alight' : 'Interact'}</small>
+                  <small>{nearPrompt ? nearPrompt.label : playMode === 'sailing' ? t.alight : t.interact}</small>
                 </button>
 
                 <button type="button" className="ctrl-action-btn" onClick={() => setShowJournal(true)}>
                   <span className="ctrl-action-circle"><BookOpen size={22} /></span>
-                  <small>{comebackInfo.available ? 'Gift!' : 'Journal'}</small>
+                  <small>{comebackInfo.available ? t.gift : t.journal}</small>
                 </button>
 
                 <button type="button" className="ctrl-action-btn" onClick={() => setShowHiddenGames(true)}>
                   <span className="ctrl-action-circle"><Sparkles size={22} /></span>
-                  <small>Bonus</small>
+                  <small>{t.bonus}</small>
                 </button>
 
                 <button type="button" className="ctrl-action-btn" onClick={() => setShowMasteryModal(true)}>
                   <span className="ctrl-action-circle mastery"><BarChart3 size={22} /></span>
-                  <small>Mastery</small>
+                  <small>{t.mastery}</small>
                 </button>
 
                 <button type="button" className="ctrl-action-btn" onClick={() => setShowInventory(true)}>
                   <span className="ctrl-action-circle inv"><Backpack size={22} /></span>
-                  <small>Armory</small>
+                  <small>{t.armory}</small>
                 </button>
 
                 <button
@@ -1968,7 +1992,7 @@ export default function App() {
                   }}
                 >
                   <span className="ctrl-action-circle map"><Map size={22} /></span>
-                  <small>{playMode === 'island' ? 'Sail Map' : 'Next Island'}</small>
+                  <small>{playMode === 'island' ? t.sailMap : t.nextIsland}</small>
                 </button>
               </div>
             </footer>
@@ -2304,14 +2328,12 @@ export default function App() {
 
                 {!stepSolved && wrongAttemptsOnStep === 1 && (
                   <div className="feedback wrong lesson-clean-feedback">
-                    {activeCheckpoint === 'guardian-bridge'
-                      ? 'Blocked! Check Kito’s hint and try again — no HP lost!'
-                      : 'Not quite — check Kito’s hint and try again!'}
+                    {activeCheckpoint === 'guardian-bridge' ? t.blockedTryHint : t.notQuiteTryHint}
                   </div>
                 )}
                 {!stepSolved && wrongAttemptsOnStep >= 2 && activeActivityText && (
                   <div className="feedback right lesson-clean-feedback">
-                    <Sparkles size={16}/> <span><strong>Answer explained:</strong> {activeActivityText.explanation}</span>
+                    <Sparkles size={16}/> <span><strong>{t.answerExplained}</strong> {activeActivityText.explanation}</span>
                   </div>
                 )}
                 {stepSolved && activeActivityText && (
@@ -2331,7 +2353,7 @@ export default function App() {
                       speak(nextHint);
                     }}
                   >
-                    <HelpCircle size={16}/> {language === 'sw' ? 'Muulize Kito' : 'Ask Kito'}
+                    <HelpCircle size={16}/> {t.askKitoShort}
                   </button>
                   <button
                     type="button"
@@ -2341,11 +2363,11 @@ export default function App() {
                   >
                     {missionStep < activeActivities.length - 1
                       ? activeCheckpoint === 'guardian-bridge'
-                        ? 'Next Strike'
-                        : 'Next'
+                        ? t.nextStrike
+                        : t.nextBtn
                       : activeCheckpoint === 'final-crate'
-                        ? 'Open Crate'
-                        : 'Next Checkpoint'} <ChevronRight size={18}/>
+                        ? t.openCrate
+                        : t.nextCheckpoint} <ChevronRight size={18}/>
                   </button>
                 </div>
               </>

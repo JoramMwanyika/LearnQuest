@@ -1,6 +1,7 @@
 import type { CurriculumQuestion, Language, QuestCheckpointId, SubjectId } from '../types';
 import type { AdaptiveTier } from './adaptive';
 import { NUMBER_DOCK_TIER_POOLS } from './numberDockQuest';
+import { FRACTION_FALLS_TIER_POOLS } from './fractionFallsQuest';
 
 export type QuestActivityKind = 'mcq' | 'order' | 'match' | 'short-problem';
 
@@ -9,6 +10,12 @@ export interface QuestMatchPair {
   leftSw: string;
   right: string;
   rightSw: string;
+}
+
+export interface WrongOptionFeedback {
+  misconceptionId: string;
+  explanation: string;
+  explanationSw: string;
 }
 
 export interface QuestActivityItem {
@@ -27,6 +34,8 @@ export interface QuestActivityItem {
   options?: string[];
   optionsSw?: string[];
   correctAnswer?: number;
+  /** Per-wrong-option misconception tag and short bilingual explanation shown as the hint when selected. */
+  wrongOptionFeedback?: Record<number, WrongOptionFeedback>;
   orderSteps?: string[];
   orderStepsSw?: string[];
   matchPairs?: QuestMatchPair[];
@@ -58,7 +67,20 @@ export function getTierPoolsForIsland(
   if (subjectId === 'maths' && islandId === 'number-dock') {
     return NUMBER_DOCK_TIER_POOLS;
   }
+  if (subjectId === 'maths' && islandId === 'fraction-falls') {
+    return FRACTION_FALLS_TIER_POOLS;
+  }
   return undefined;
+}
+
+/**
+ * Phase 2 Mathematics islands use 3 / 3 / 3 / 5 quest length (crate still needs 4/5).
+ */
+export function getCheckpointLength(islandId: string, checkpointId: QuestCheckpointId): number {
+  if (islandId === 'number-dock' || islandId === 'fraction-falls') {
+    return checkpointId === 'final-crate' ? 5 : 3;
+  }
+  return checkpointId === 'guardian-bridge' || checkpointId === 'final-crate' ? 5 : 4;
 }
 
 /**
@@ -94,11 +116,24 @@ export function shuffleActivityOptions(
   const newOptionsSw = sw ? perm.map(origIdx => sw[origIdx]) : item.optionsSw;
   const newCorrectAnswer = perm.indexOf(item.correctAnswer);
 
+  let newWrongOptionFeedback: Record<number, WrongOptionFeedback> | undefined;
+  if (item.wrongOptionFeedback) {
+    newWrongOptionFeedback = {};
+    for (let newIdx = 0; newIdx < perm.length; newIdx += 1) {
+      const origIdx = perm[newIdx];
+      const fb = item.wrongOptionFeedback[origIdx];
+      if (fb) {
+        newWrongOptionFeedback[newIdx] = fb;
+      }
+    }
+  }
+
   return {
     ...item,
     options: newOptions,
     optionsSw: newOptionsSw,
     correctAnswer: newCorrectAnswer >= 0 ? newCorrectAnswer : 0,
+    ...(newWrongOptionFeedback ? { wrongOptionFeedback: newWrongOptionFeedback } : {}),
   };
 }
 
@@ -653,45 +688,84 @@ export function buildQuestPackFromPool(
   subjectId: SubjectId,
   islandId: string,
   pool: CurriculumQuestion[],
-  adaptive?: { targetTier?: AdaptiveTier; targetDifficulty: number; reviewObjectiveIds: string[]; shuffleSeed?: number }
+  adaptive?: {
+    targetTier?: AdaptiveTier;
+    targetDifficulty: number;
+    reviewObjectiveIds: string[];
+    shuffleSeed?: number;
+    excludeCrateIds?: string[];
+  }
 ): DiscoveryHarbourQuestPack | null {
   const tierPools = getTierPoolsForIsland(subjectId, islandId);
   const seed = adaptive?.shuffleSeed ?? 0;
 
-  // Generic tier-distinct quest builder (demonstrated on Number Dock, Mathematics)
+  // Generic tier-distinct quest builder (Fraction Falls & Number Dock, Mathematics)
   if (tierPools) {
     const tier: AdaptiveTier = adaptive?.targetTier ?? 'standard';
     const selectedPool = tierPools[tier] ?? tierPools.standard;
     const reviews = new Set(adaptive?.reviewObjectiveIds ?? []);
-    const buildCheckpoint = (cp: QuestCheckpointId, count: number): QuestActivityItem[] => {
+    const usedIdsInQuest = new Set<string>();
+
+    const buildCheckpoint = (cp: QuestCheckpointId): QuestActivityItem[] => {
+      const count = getCheckpointLength(islandId, cp);
       const ranked = [...selectedPool].sort((a, b) => {
         const aCp = a.checkpointId === cp ? 0 : 1;
         const bCp = b.checkpointId === cp ? 0 : 1;
         const aRev = reviews.has(a.objectiveId) ? -1 : 0;
         const bRev = reviews.has(b.objectiveId) ? -1 : 0;
-        return aRev - bRev || aCp - bCp;
+        return aCp - bCp || aRev - bRev;
       });
-      return Array.from({ length: count }, (_, i) =>
-        shuffleActivityOptions({ ...ranked[i % ranked.length], checkpointId: cp }, seed + i + cp.length)
-      );
+      const chosen: QuestActivityItem[] = [];
+      for (const item of ranked) {
+        if (chosen.length >= count) break;
+        if (usedIdsInQuest.has(item.id)) continue;
+        usedIdsInQuest.add(item.id);
+        chosen.push(
+          shuffleActivityOptions({ ...item, checkpointId: cp }, seed + chosen.length + cp.length)
+        );
+      }
+      // Fallback only for legacy pools smaller than 14 items (e.g. Number Dock before expansion)
+      if (chosen.length < count) {
+        let idx = 0;
+        while (chosen.length < count) {
+          const item = ranked[idx % ranked.length];
+          chosen.push(
+            shuffleActivityOptions({ ...item, checkpointId: cp }, seed + chosen.length + cp.length)
+          );
+          idx += 1;
+        }
+      }
+      return chosen;
     };
 
-    // Crate retry pool strictly follows the learner's current tier
-    const retryPool = selectedPool.map((item, i) =>
+    const trailGate = buildCheckpoint('trail-gate');
+    const puzzleRuins = buildCheckpoint('puzzle-ruins');
+    const guardianBridge = buildCheckpoint('guardian-bridge');
+    const finalCrate = buildCheckpoint('final-crate');
+
+    // Crate retry pool strictly follows the learner's current tier AND excludes the failed crate's questions
+    const excludedCrateIds = new Set(
+      adaptive?.excludeCrateIds && adaptive.excludeCrateIds.length > 0
+        ? adaptive.excludeCrateIds
+        : finalCrate.map(q => q.id)
+    );
+    const retryCandidates = selectedPool.filter(item => !excludedCrateIds.has(item.id));
+    const retrySource = retryCandidates.length >= 5 ? retryCandidates : selectedPool;
+    const retryPool = retrySource.slice(0, Math.min(5, retrySource.length)).map((item, i) =>
       shuffleActivityOptions({ ...item, checkpointId: 'final-crate' }, seed + 100 + i)
     );
 
     return {
       subjectId,
       islandId,
-      reviewNote: 'Number Dock draft bilingual tier-distinct pools (draft-kicd-review).',
+      reviewNote: `${islandId} draft bilingual tier-distinct pools (draft-kicd-review).`,
       hasTierPools: true,
       tierPools,
       checkpoints: {
-        'trail-gate': buildCheckpoint('trail-gate', 4),
-        'puzzle-ruins': buildCheckpoint('puzzle-ruins', 4),
-        'guardian-bridge': buildCheckpoint('guardian-bridge', 5),
-        'final-crate': buildCheckpoint('final-crate', 5),
+        'trail-gate': trailGate,
+        'puzzle-ruins': puzzleRuins,
+        'guardian-bridge': guardianBridge,
+        'final-crate': finalCrate,
       },
       retryPool,
     };
