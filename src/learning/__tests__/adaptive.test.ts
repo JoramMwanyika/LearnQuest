@@ -8,10 +8,15 @@ import {
   makeAdaptiveRecordKey,
   PROMOTE_TO_CHALLENGE_STREAK,
   PROMOTE_TO_STANDARD_STREAK,
+  selectRemainingTierActivities,
   selectTierReplacementActivity,
   transitionAdaptiveTier,
 } from '../adaptive';
-import { buildQuestPackFromPool, getTierPoolsForIsland } from '../discoveryHarbourQuest';
+import {
+  buildQuestPackFromPool,
+  getTierPoolsForIsland,
+  shuffleActivityOptions,
+} from '../discoveryHarbourQuest';
 import { NUMBER_DOCK_TIER_POOLS } from '../numberDockQuest';
 import {
   claimAdaptiveRecordKey,
@@ -232,6 +237,77 @@ describe('Number Dock Tier-Distinct Question Selection', () => {
     expect(getAdaptiveBadgeLabel('standard', false)).toBe('Standard Tier');
     expect(getAdaptiveBadgeLabel('challenge', false)).toBe('Challenge Tier');
     expect(getAdaptiveBadgeLabel('gentle', true)).toBe('Mwongozo Rahisi');
+  });
+
+  it('shuffles EN and SW options with the same permutation and keeps correctAnswer aligned', () => {
+    const items = NUMBER_DOCK_TIER_POOLS.standard;
+    const shuffledPositions = new Set<number>();
+
+    for (const item of items) {
+      const origCorrectEn = item.options![item.correctAnswer!];
+      const origCorrectSw = item.optionsSw![item.correctAnswer!];
+      const shuffled = shuffleActivityOptions(item, 7);
+
+      expect(shuffled.options).toHaveLength(item.options!.length);
+      expect(shuffled.optionsSw).toHaveLength(item.optionsSw!.length);
+      expect(shuffled.options![shuffled.correctAnswer!]).toBe(origCorrectEn);
+      expect(shuffled.optionsSw![shuffled.correctAnswer!]).toBe(origCorrectSw);
+      shuffledPositions.add(shuffled.correctAnswer!);
+    }
+
+    // Correct answers must NOT all stay at option A (index 0)
+    expect(shuffledPositions.has(0) && shuffledPositions.size === 1).toBe(false);
+    expect(shuffledPositions.size).toBeGreaterThanOrEqual(2);
+  });
+
+  it('replaces ALL remaining unanswered questions on both drop AND promotion while keeping length', () => {
+    const tierPools = getTierPoolsForIsland('maths', 'number-dock')!;
+
+    // Drop: standard -> gentle with 3 remaining unanswered slots
+    const dropSwap = selectRemainingTierActivities({
+      islandId: 'number-dock',
+      tierPools,
+      targetTier: 'gentle',
+      objectiveId: 'obj-math-patterns',
+      count: 3,
+      excludeIds: ['nd-s-1'],
+    });
+    expect(dropSwap.adapted).toBe(true);
+    expect(dropSwap.activities).toHaveLength(3);
+    for (const item of dropSwap.activities) {
+      expect(tierPools.gentle.some(g => g.id === item.id)).toBe(true);
+    }
+
+    // Promotion: gentle -> challenge with 3 remaining unanswered slots
+    const promoSwap = selectRemainingTierActivities({
+      islandId: 'number-dock',
+      tierPools,
+      targetTier: 'challenge',
+      objectiveId: 'obj-math-patterns',
+      count: 3,
+      excludeIds: ['nd-g-1'],
+    });
+    expect(promoSwap.adapted).toBe(true);
+    expect(promoSwap.activities).toHaveLength(3);
+    for (const item of promoSwap.activities) {
+      expect(tierPools.challenge.some(c => c.id === item.id)).toBe(true);
+    }
+  });
+
+  it('builds the crate retry pool strictly from the learner current tier', () => {
+    for (const tier of ['gentle', 'standard', 'challenge'] as const) {
+      const pack = buildQuestPackFromPool('maths', 'number-dock', [], {
+        targetTier: tier,
+        targetDifficulty: tier === 'gentle' ? 1 : tier === 'challenge' ? 4 : 2,
+        reviewObjectiveIds: [],
+        shuffleSeed: 3,
+      })!;
+      const allowedIds = new Set(NUMBER_DOCK_TIER_POOLS[tier].map(q => q.id));
+      expect(pack.retryPool.length).toBeGreaterThanOrEqual(5);
+      for (const item of pack.retryPool) {
+        expect(allowedIds.has(item.id)).toBe(true);
+      }
+    }
   });
 });
 

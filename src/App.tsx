@@ -58,12 +58,13 @@ import {
   getReviewObjectiveIds,
   getTargetDifficultyForTier,
   makeAdaptiveRecordKey,
-  selectTierReplacementActivity,
+  selectRemainingTierActivities,
   type AdaptiveProfile,
 } from './learning/adaptive';
 import {
   buildQuestPackFromPool,
   getActivityText,
+  shuffleActivityOptions,
   type QuestActivityItem,
 } from './learning/discoveryHarbourQuest';
 import {
@@ -643,14 +644,15 @@ export default function App() {
       targetTier: adaptivePlanProfile.tier,
       targetDifficulty: getTargetDifficultyForTier(adaptivePlanProfile.tier),
       reviewObjectiveIds: getReviewObjectiveIds(adaptivePlanProfile),
+      shuffleSeed: crateRetryRound + questionRound,
     }) : null),
-    [selected, subject, fullIslandPool, adaptivePlanProfile]
+    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound]
   );
 
   const baseActiveActivities: QuestActivityItem[] = useMemo(() => {
     if (!questPack) return [];
     if (activeCheckpoint === 'final-crate' && crateRetryRound > 0 && questPack.retryPool.length > 0) {
-      return [...questPack.retryPool, ...questPack.checkpoints['final-crate']].slice(0, 5);
+      return questPack.retryPool.slice(0, 5);
     }
     return questPack.checkpoints[activeCheckpoint] ?? [];
   }, [questPack, activeCheckpoint, crateRetryRound]);
@@ -826,19 +828,30 @@ export default function App() {
     setAdaptiveProfile(updatedAdaptive);
     setAdaptiveMap(prev => ({ ...prev, [subject]: updatedAdaptive }));
 
-    // Replace the NEXT unanswered question when tier drops/changes (length & 4/5 crate rule stay the same)
-    const nextIdx = missionStep + 1;
-    if (tierChanged && nextIdx < baseActiveActivities.length) {
-      const excludeIds = activeActivities.map(a => a.id);
-      const swap = selectTierReplacementActivity({
+    // Replace ALL remaining unanswered questions when tier changes (drop OR promotion).
+    // Quest length (4/4/5/5) and the 4/5 crate rule stay unchanged.
+    const remainingCount = baseActiveActivities.length - (missionStep + 1);
+    if (tierChanged && remainingCount > 0) {
+      const answeredIds = activeActivities.slice(0, missionStep + 1).map(a => a.id);
+      const swap = selectRemainingTierActivities({
         islandId: selected.id,
         tierPools: questPack?.tierPools,
         targetTier: updatedAdaptive.tier,
         objectiveId: activity.objectiveId,
-        excludeIds,
+        count: remainingCount,
+        excludeIds: answeredIds,
       });
-      if (swap.activity) {
-        setActivityOverrides(prev => ({ ...prev, [nextIdx]: swap.activity! }));
+      if (swap.adapted && swap.activities.length > 0) {
+        setActivityOverrides(prev => {
+          const next = { ...prev };
+          swap.activities.forEach((item, offset) => {
+            next[missionStep + 1 + offset] = shuffleActivityOptions(
+              { ...item, checkpointId: activeCheckpoint },
+              crateRetryRound + questionRound + missionStep + offset + 1
+            );
+          });
+          return next;
+        });
       }
     }
 
@@ -2021,10 +2034,11 @@ export default function App() {
                   type="button"
                   className="primary-button"
                   onClick={() => {
+                    const liveProf = adaptiveMap[subject] ?? adaptiveProfile;
                     setCrateFailedSummary(null);
                     setCrateRetryRound(r => r + 1);
                     setActivityOverrides({});
-                    setAdaptivePlanProfile(adaptiveMap[subject] ?? adaptiveProfile);
+                    setAdaptivePlanProfile(liveProf);
                     // Retry gets a brand-new questAttemptId so once-only adaptive keys are fresh
                     if (selected) {
                       const nextAttemptId = createQuestAttemptId(selected.id);

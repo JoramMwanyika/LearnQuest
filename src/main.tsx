@@ -31,8 +31,10 @@ const updateSW = registerSW({
 
 if ('serviceWorker' in navigator) {
   let refreshing = false;
+  // Only reload when replacing an existing controller — never on a first visit.
+  const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return;
+    if (!hadController || refreshing) return;
     refreshing = true;
     window.location.reload();
   });

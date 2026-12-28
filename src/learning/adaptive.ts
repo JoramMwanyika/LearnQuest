@@ -283,28 +283,58 @@ export function selectTierReplacementActivity(params: {
   objectiveId: string;
   excludeIds: string[];
 }): { activity: QuestActivityItem | null; adapted: boolean; reason?: string } {
-  const { islandId, tierPools, targetTier, objectiveId, excludeIds } = params;
+  const res = selectRemainingTierActivities({ ...params, count: 1 });
+  return {
+    activity: res.activities[0] ?? null,
+    adapted: res.adapted,
+    reason: res.reason,
+  };
+}
+
+/**
+ * Selects `count` replacement activities for ALL remaining unanswered slots
+ * when a learner's tier changes (drop OR promotion). Prefers items matching
+ * `objectiveId` first, then avoids `excludeIds`. If no tier pool exists,
+ * logs a warning and returns an empty array instead of pretending to adapt.
+ */
+export function selectRemainingTierActivities(params: {
+  islandId: string;
+  tierPools?: Record<AdaptiveTier, QuestActivityItem[]>;
+  targetTier: AdaptiveTier;
+  objectiveId: string;
+  count: number;
+  excludeIds: string[];
+}): { activities: QuestActivityItem[]; adapted: boolean; reason?: string } {
+  const { islandId, tierPools, targetTier, objectiveId, count, excludeIds } = params;
+  if (count <= 0) return { activities: [], adapted: true };
   if (!tierPools) {
     const reason = `Island "${islandId}" has no tier-distinct pool for "${targetTier}"`;
     console.warn(`[Adaptive] ${reason}`);
-    return { activity: null, adapted: false, reason };
+    return { activities: [], adapted: false, reason };
   }
 
   const pool = tierPools[targetTier] ?? [];
   if (pool.length === 0) {
     const reason = `Island "${islandId}" has an empty "${targetTier}" pool`;
     console.warn(`[Adaptive] ${reason}`);
-    return { activity: null, adapted: false, reason };
+    return { activities: [], adapted: false, reason };
   }
 
   const excludeSet = new Set(excludeIds);
   const unused = pool.filter(item => !excludeSet.has(item.id));
-  const candidates = unused.length > 0 ? unused : pool;
-  const sameSkill = candidates.find(item => item.objectiveId === objectiveId);
-  return {
-    activity: sameSkill ?? candidates[0],
-    adapted: true,
-  };
+  const used = pool.filter(item => excludeSet.has(item.id));
+
+  const prioritizeSkill = (list: QuestActivityItem[]) => [
+    ...list.filter(item => item.objectiveId === objectiveId),
+    ...list.filter(item => item.objectiveId !== objectiveId),
+  ];
+
+  const ordered = [...prioritizeSkill(unused), ...prioritizeSkill(used)];
+  const activities: QuestActivityItem[] = [];
+  for (let i = 0; i < count; i += 1) {
+    activities.push(ordered[i % ordered.length]);
+  }
+  return { activities, adapted: true };
 }
 
 export function getAdaptiveBadgeLabel(tier: AdaptiveTier, isSw = false): string {

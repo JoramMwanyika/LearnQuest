@@ -62,6 +62,53 @@ export function getTierPoolsForIsland(
 }
 
 /**
+ * Deterministically shuffles an activity's `options` and `optionsSw` using the
+ * SAME permutation so English and Kiswahili stay aligned and `correctAnswer`
+ * points to the exact right choice after shuffling.
+ */
+export function shuffleActivityOptions(
+  item: QuestActivityItem,
+  seedSalt = 0
+): QuestActivityItem {
+  const en = item.options;
+  if (!en || en.length < 2 || typeof item.correctAnswer !== 'number') {
+    return item;
+  }
+  const len = en.length;
+  const sw = item.optionsSw && item.optionsSw.length === len ? item.optionsSw : undefined;
+
+  let hash = Math.abs(seedSalt * 2654435761);
+  for (let i = 0; i < item.id.length; i += 1) {
+    hash = (hash * 31 + item.id.charCodeAt(i)) >>> 0;
+  }
+
+  // Build permutation [0..len-1] via seeded Fisher-Yates
+  const perm = Array.from({ length: len }, (_, i) => i);
+  for (let i = len - 1; i > 0; i -= 1) {
+    hash = (hash * 1664525 + 1013904223) >>> 0;
+    const j = hash % (i + 1);
+    [perm[i], perm[j]] = [perm[j], perm[i]];
+  }
+
+  // Ensure the correct answer isn't always stuck at index 0
+  if (perm[0] === item.correctAnswer) {
+    const swapIdx = 1 + (hash % (len - 1));
+    [perm[0], perm[swapIdx]] = [perm[swapIdx], perm[0]];
+  }
+
+  const newOptions = perm.map(origIdx => en[origIdx]);
+  const newOptionsSw = sw ? perm.map(origIdx => sw[origIdx]) : item.optionsSw;
+  const newCorrectAnswer = perm.indexOf(item.correctAnswer);
+
+  return {
+    ...item,
+    options: newOptions,
+    optionsSw: newOptionsSw,
+    correctAnswer: newCorrectAnswer >= 0 ? newCorrectAnswer : 0,
+  };
+}
+
+/**
  * Discovery Harbour (Integrated Science — Simple Electrical Circuits & Energy)
  * Draft content marked `draft-kicd-review` for teacher review against the KICD Grade 7–9 curriculum.
  */
@@ -612,9 +659,10 @@ export function buildQuestPackFromPool(
   subjectId: SubjectId,
   islandId: string,
   pool: CurriculumQuestion[],
-  adaptive?: { targetTier?: AdaptiveTier; targetDifficulty: number; reviewObjectiveIds: string[] }
+  adaptive?: { targetTier?: AdaptiveTier; targetDifficulty: number; reviewObjectiveIds: string[]; shuffleSeed?: number }
 ): DiscoveryHarbourQuestPack | null {
   const tierPools = getTierPoolsForIsland(subjectId, islandId);
+  const seed = adaptive?.shuffleSeed ?? 0;
 
   // Generic tier-distinct quest builder (demonstrated on Number Dock, Mathematics)
   if (tierPools) {
@@ -629,11 +677,15 @@ export function buildQuestPackFromPool(
         const bRev = reviews.has(b.objectiveId) ? -1 : 0;
         return aRev - bRev || aCp - bCp;
       });
-      return Array.from({ length: count }, (_, i) => ({
-        ...ranked[i % ranked.length],
-        checkpointId: cp,
-      }));
+      return Array.from({ length: count }, (_, i) =>
+        shuffleActivityOptions({ ...ranked[i % ranked.length], checkpointId: cp }, seed + i + cp.length)
+      );
     };
+
+    // Crate retry pool strictly follows the learner's current tier
+    const retryPool = selectedPool.map((item, i) =>
+      shuffleActivityOptions({ ...item, checkpointId: 'final-crate' }, seed + 100 + i)
+    );
 
     return {
       subjectId,
@@ -647,7 +699,7 @@ export function buildQuestPackFromPool(
         'guardian-bridge': buildCheckpoint('guardian-bridge', 5),
         'final-crate': buildCheckpoint('final-crate', 5),
       },
-      retryPool: [...(tierPools.gentle ?? []), ...(tierPools.standard ?? [])].slice(0, 5),
+      retryPool,
     };
   }
 
@@ -657,9 +709,18 @@ export function buildQuestPackFromPool(
         `[Adaptive] Island "${islandId}" (${subjectId}) has no tier-distinct pools; keeping standard quest order.`
       );
     }
+    const shuffleList = (list: QuestActivityItem[], offset: number) =>
+      list.map((item, i) => shuffleActivityOptions(item, seed + offset + i));
     return {
       ...DISCOVERY_HARBOUR_QUEST,
       hasTierPools: false,
+      checkpoints: {
+        'trail-gate': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['trail-gate'], 10),
+        'puzzle-ruins': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['puzzle-ruins'], 20),
+        'guardian-bridge': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['guardian-bridge'], 30),
+        'final-crate': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['final-crate'], 40),
+      },
+      retryPool: shuffleList(DISCOVERY_HARBOUR_QUEST.retryPool, 90),
     };
   }
   if (pool.length === 0) return null;
@@ -702,7 +763,10 @@ export function buildQuestPackFromPool(
     return Array.from({ length: count }, (_, i) => {
       // Select a spread around the target instead of repeating the same first item.
       const question = candidates[i % candidates.length];
-      return { ...toItem(question, cp, String(i)), difficulty: question.difficulty };
+      return shuffleActivityOptions(
+        { ...toItem(question, cp, String(i)), difficulty: question.difficulty },
+        seed + i + cp.length
+      );
     });
   };
 
