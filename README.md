@@ -4,8 +4,7 @@ Category: `#social-good` · Built for the AWS "Amplify Your Ideas" hackathon wit
 
 - **Live app:** https://learnquest-final.amplify.app
 - **Preview environment:** https://preview-sjib--learnquest-final.amplify.app
-- **Demo video:** [ADD DEMO VIDEO LINK]
-- **Screenshots:** [ADD WORLD MAP SCREENSHOT] · [ADD ISLAND SCREENSHOT] · [ADD QUESTION & KITO SCREENSHOT]
+- **Demo Video:** https://youtu.be/_rn715UUY_A
 
 LearnQuest is an offline-first, bilingual (English and Kiswahili) web game for Grade 7 Mathematics learners in Kenya. Learners sail between six themed islands, clear four checkpoint gates per island, and get real-time adaptive support even with no internet connection or AWS account.
 
