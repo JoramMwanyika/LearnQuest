@@ -6,6 +6,9 @@ import { GENERATED_DATA_DUNES_TIER_POOLS } from './generators/dataDunesGenerator
 import { GENERATED_RATIO_REEF_TIER_POOLS } from './generators/ratioReefGenerator';
 import { GENERATED_ALGEBRA_ATOLL_TIER_POOLS } from './generators/algebraAtollGenerator';
 import { SHAPE_SHORE_EXTRA_GATE_ITEMS } from './shapeShoreGateItems';
+import { DATA_DUNES_EXTRA_GATE_ITEMS } from './dataDunesGateItems';
+import { RATIO_REEF_EXTRA_GATE_ITEMS } from './ratioReefGateItems';
+import { ALGEBRA_ATOLL_EXTRA_GATE_ITEMS } from './algebraAtollGateItems';
 
 /**
  * Rich, gate-staged, multi-format (`mcq`, `order`, `match`, `short-problem`)
@@ -797,19 +800,55 @@ export const SHAPE_SHORE_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> =
 };
 
 export const DATA_DUNES_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: padToMinimumWithUnique(buildDataDunes('gentle'), GENERATED_DATA_DUNES_TIER_POOLS.gentle, 24),
-  standard: padToMinimumWithUnique(buildDataDunes('standard'), GENERATED_DATA_DUNES_TIER_POOLS.standard, 24),
-  challenge: padToMinimumWithUnique(buildDataDunes('challenge'), GENERATED_DATA_DUNES_TIER_POOLS.challenge, 24),
+  gentle: padToMinimumWithUnique(
+    [...buildDataDunes('gentle'), ...DATA_DUNES_EXTRA_GATE_ITEMS.gentle],
+    GENERATED_DATA_DUNES_TIER_POOLS.gentle,
+    15
+  ),
+  standard: padToMinimumWithUnique(
+    [...buildDataDunes('standard'), ...DATA_DUNES_EXTRA_GATE_ITEMS.standard],
+    GENERATED_DATA_DUNES_TIER_POOLS.standard,
+    15
+  ),
+  challenge: padToMinimumWithUnique(
+    [...buildDataDunes('challenge'), ...DATA_DUNES_EXTRA_GATE_ITEMS.challenge],
+    GENERATED_DATA_DUNES_TIER_POOLS.challenge,
+    15
+  ),
 };
 
 export const RATIO_REEF_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: padToMinimumWithUnique(buildRatioReef('gentle'), GENERATED_RATIO_REEF_TIER_POOLS.gentle, 24),
-  standard: padToMinimumWithUnique(buildRatioReef('standard'), GENERATED_RATIO_REEF_TIER_POOLS.standard, 24),
-  challenge: padToMinimumWithUnique(buildRatioReef('challenge'), GENERATED_RATIO_REEF_TIER_POOLS.challenge, 24),
+  gentle: padToMinimumWithUnique(
+    [...buildRatioReef('gentle'), ...RATIO_REEF_EXTRA_GATE_ITEMS.gentle],
+    GENERATED_RATIO_REEF_TIER_POOLS.gentle,
+    15
+  ),
+  standard: padToMinimumWithUnique(
+    [...buildRatioReef('standard'), ...RATIO_REEF_EXTRA_GATE_ITEMS.standard],
+    GENERATED_RATIO_REEF_TIER_POOLS.standard,
+    15
+  ),
+  challenge: padToMinimumWithUnique(
+    [...buildRatioReef('challenge'), ...RATIO_REEF_EXTRA_GATE_ITEMS.challenge],
+    GENERATED_RATIO_REEF_TIER_POOLS.challenge,
+    15
+  ),
 };
 
 export const ALGEBRA_ATOLL_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: padToMinimumWithUnique(buildAlgebraAtoll('gentle'), GENERATED_ALGEBRA_ATOLL_TIER_POOLS.gentle, 24),
-  standard: padToMinimumWithUnique(buildAlgebraAtoll('standard'), GENERATED_ALGEBRA_ATOLL_TIER_POOLS.standard, 24),
-  challenge: padToMinimumWithUnique(buildAlgebraAtoll('challenge'), GENERATED_ALGEBRA_ATOLL_TIER_POOLS.challenge, 24),
+  gentle: padToMinimumWithUnique(
+    [...buildAlgebraAtoll('gentle'), ...ALGEBRA_ATOLL_EXTRA_GATE_ITEMS.gentle],
+    GENERATED_ALGEBRA_ATOLL_TIER_POOLS.gentle,
+    15
+  ),
+  standard: padToMinimumWithUnique(
+    [...buildAlgebraAtoll('standard'), ...ALGEBRA_ATOLL_EXTRA_GATE_ITEMS.standard],
+    GENERATED_ALGEBRA_ATOLL_TIER_POOLS.standard,
+    15
+  ),
+  challenge: padToMinimumWithUnique(
+    [...buildAlgebraAtoll('challenge'), ...ALGEBRA_ATOLL_EXTRA_GATE_ITEMS.challenge],
+    GENERATED_ALGEBRA_ATOLL_TIER_POOLS.challenge,
+    15
+  ),
 };

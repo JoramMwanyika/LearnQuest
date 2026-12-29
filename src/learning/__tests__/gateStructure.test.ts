@@ -313,4 +313,68 @@ describe('Gate structure selection rules', () => {
       }
     }
   });
+
+  it('Data Dunes, Ratio Reef, and Algebra Atoll meet all gate minimums and 5-consecutive-quests structure across 3 tiers', () => {
+    for (const islandId of ['data-dunes', 'ratio-reef', 'algebra-atoll'] as const) {
+      const pools = getTierPoolsForIsland('maths', islandId)!;
+      for (const tier of ['gentle', 'standard', 'challenge'] as const) {
+        const items = pools[tier];
+        expect(items.filter(i => i.checkpointId === 'trail-gate' && i.kind === 'mcq').length, `${islandId}/${tier} tg mcq`).toBeGreaterThanOrEqual(9);
+        expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'order').length, `${islandId}/${tier} pr order`).toBeGreaterThanOrEqual(3);
+        expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'match').length, `${islandId}/${tier} pr match`).toBeGreaterThanOrEqual(3);
+        expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'short-problem').length, `${islandId}/${tier} pr short`).toBeGreaterThanOrEqual(3);
+        expect(items.filter(i => i.checkpointId === 'guardian-bridge' && i.kind === 'mcq').length, `${islandId}/${tier} gb mcq`).toBeGreaterThanOrEqual(6);
+        expect(items.filter(i => i.checkpointId === 'guardian-bridge' && i.kind === 'short-problem').length, `${islandId}/${tier} gb short`).toBeGreaterThanOrEqual(3);
+        const crate = items.filter(i => i.checkpointId === 'final-crate');
+        expect(crate.length, `${islandId}/${tier} fc total`).toBeGreaterThanOrEqual(15);
+        expect(crate.filter(i => i.kind === 'mcq').length, `${islandId}/${tier} fc mcq`).toBeGreaterThanOrEqual(11);
+
+        const seen = new Set<string>();
+        for (let run = 0; run < 5; run += 1) {
+          const pack = buildQuestPackFromPool('maths', islandId, [], {
+            targetTier: tier,
+            targetDifficulty: tier === 'gentle' ? 1 : tier === 'challenge' ? 4 : 2,
+            reviewObjectiveIds: [],
+            shuffleSeed: run,
+            seenQuestionIds: seen,
+          })!;
+          expect(pack.checkpoints['trail-gate'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'mcq']);
+          expect(pack.checkpoints['puzzle-ruins'].map(q => q.kind)).toEqual(['order', 'match', 'short-problem']);
+          expect(pack.checkpoints['guardian-bridge'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'short-problem']);
+          expect(pack.checkpoints['final-crate']).toHaveLength(5);
+          expect(pack.checkpoints['final-crate'].filter(q => q.kind !== 'mcq').length).toBeLessThanOrEqual(2);
+          for (const q of [...pack.checkpoints['trail-gate'], ...pack.checkpoints['puzzle-ruins'], ...pack.checkpoints['guardian-bridge'], ...pack.checkpoints['final-crate']]) {
+            seen.add(q.id);
+          }
+        }
+      }
+    }
+  });
+
+  it('every item across all 6 Maths islands × 3 tiers has EN/SW text and every mcq wrong option has wrongOptionFeedback', () => {
+    for (const islandId of MATHS_ISLANDS) {
+      const pools = getTierPoolsForIsland('maths', islandId)!;
+      for (const tier of ['gentle', 'standard', 'challenge'] as const) {
+        for (const q of pools[tier]) {
+          expect(q.prompt.trim().length, `${islandId}/${q.id} prompt`).toBeGreaterThan(0);
+          expect(q.promptSw.trim().length, `${islandId}/${q.id} promptSw`).toBeGreaterThan(0);
+          expect(q.hint.trim().length, `${islandId}/${q.id} hint`).toBeGreaterThan(0);
+          expect(q.hintSw.trim().length, `${islandId}/${q.id} hintSw`).toBeGreaterThan(0);
+          expect(q.explanation.trim().length, `${islandId}/${q.id} explanation`).toBeGreaterThan(0);
+          expect(q.explanationSw.trim().length, `${islandId}/${q.id} explanationSw`).toBeGreaterThan(0);
+          if (q.kind === 'mcq') {
+            expect(q.options?.length, `${islandId}/${q.id} options`).toBeGreaterThanOrEqual(3);
+            expect(q.optionsSw?.length, `${islandId}/${q.id} optionsSw`).toBe(q.options!.length);
+            for (let i = 0; i < q.options!.length; i += 1) {
+              if (i === q.correctAnswer) continue;
+              const fb = q.wrongOptionFeedback?.[i];
+              expect(fb?.misconceptionId, `${islandId}/${q.id} opt ${i} misconceptionId`).toBeTruthy();
+              expect(fb?.explanation, `${islandId}/${q.id} opt ${i} explanation`).toBeTruthy();
+              expect(fb?.explanationSw, `${islandId}/${q.id} opt ${i} explanationSw`).toBeTruthy();
+            }
+          }
+        }
+      }
+    }
+  });
 });
