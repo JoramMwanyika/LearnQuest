@@ -72,7 +72,7 @@ export interface DiscoveryHarbourQuestPack {
  * Registry of islands that have authored tier-distinct question pools.
  * Any island not listed here logs a warning instead of pretending to adapt.
  */
-const MATHS_ISLAND_IDS = new Set<string>([
+export const MATHS_ISLAND_IDS = new Set<string>([
   'number-dock',
   'fraction-falls',
   'shape-shore',
@@ -80,6 +80,26 @@ const MATHS_ISLAND_IDS = new Set<string>([
   'ratio-reef',
   'algebra-atoll',
 ]);
+
+export function isMathsIsland(islandId: string): boolean {
+  return MATHS_ISLAND_IDS.has(islandId);
+}
+
+/**
+ * Required gate activity slot kinds for Grade 7 Mathematics islands:
+ * - Trail Gate: 3 mcq
+ * - Puzzle Ruins: 1 order, 1 match, 1 short-problem (in that exact order)
+ * - Guardian Bridge: 2 mcq + 1 short-problem
+ * - Treasure Crate: 5 mixed review (mostly mcq, at most 2 interactive)
+ */
+export const REQUIRED_MATHS_GATE_SLOTS: Record<
+  Exclude<QuestCheckpointId, 'final-crate'>,
+  QuestActivityKind[]
+> = {
+  'trail-gate': ['mcq', 'mcq', 'mcq'],
+  'puzzle-ruins': ['order', 'match', 'short-problem'],
+  'guardian-bridge': ['mcq', 'mcq', 'short-problem'],
+};
 
 export function getTierPoolsForIsland(
   subjectId: SubjectId,
@@ -738,8 +758,13 @@ export function buildQuestPackFromPool(
   if (tierPools) {
     const tier: AdaptiveTier = adaptive?.targetTier ?? 'standard';
     const basePool = tierPools[tier] ?? tierPools.standard;
+    // Daily Bedrock items are mcq only: allow them only into matching mcq gates,
+    // never into Puzzle Ruins or a short-problem slot.
     const extraForTier = (adaptive?.extraTierItems ?? []).filter(
-      item => !item.tier || item.tier === tier
+      item =>
+        item.kind === 'mcq' &&
+        item.checkpointId !== 'puzzle-ruins' &&
+        (!item.tier || item.tier === tier)
     );
     const seenIdsInPool = new Set(basePool.map(i => i.id));
     const selectedPool = [
@@ -748,8 +773,7 @@ export function buildQuestPackFromPool(
     ];
     const reviews = new Set(adaptive?.reviewObjectiveIds ?? []);
     const persistentSeen = adaptive?.seenQuestionIds ?? new Set<string>();
-    // Order unseen items first, then fill only any gap with the oldest seen items
-    // (Set iteration order preserves insertion/oldest order).
+    // Preserve insertion order (oldest seen first) for recycling when a group runs out.
     const seenOrder = new Map<string, number>();
     let orderIdx = 0;
     for (const id of persistentSeen) {
@@ -757,60 +781,150 @@ export function buildQuestPackFromPool(
     }
     const usedIdsInQuest = new Set<string>();
 
-    const buildCheckpoint = (cp: QuestCheckpointId): QuestActivityItem[] => {
-      const count = getCheckpointLength(islandId, cp);
-      const ranked = [...selectedPool].sort((a, b) => {
+    const rankGroup = (items: QuestActivityItem[]): QuestActivityItem[] =>
+      [...items].sort((a, b) => {
         const aSeen = seenOrder.has(a.id) ? 1 : 0;
         const bSeen = seenOrder.has(b.id) ? 1 : 0;
         if (aSeen !== bSeen) return aSeen - bSeen;
         if (aSeen === 1 && bSeen === 1) {
           return (seenOrder.get(a.id) ?? 0) - (seenOrder.get(b.id) ?? 0);
         }
-        const aCp = a.checkpointId === cp ? 0 : 1;
-        const bCp = b.checkpointId === cp ? 0 : 1;
         const aRev = reviews.has(a.objectiveId) ? -1 : 0;
         const bRev = reviews.has(b.objectiveId) ? -1 : 0;
-        return aCp - bCp || aRev - bRev;
+        return aRev - bRev;
       });
-      const chosen: QuestActivityItem[] = [];
-      for (const item of ranked) {
-        if (chosen.length >= count) break;
-        if (usedIdsInQuest.has(item.id)) continue;
-        usedIdsInQuest.add(item.id);
-        chosen.push(
-          shuffleActivityOptions({ ...item, checkpointId: cp }, seed + chosen.length + cp.length)
-        );
+
+    const pickOneFromGroup = (
+      cp: QuestCheckpointId,
+      kind: QuestActivityKind,
+      slotIdx: number,
+      avoidIds: Set<string>,
+      preferNewTopic?: Set<string>
+    ): QuestActivityItem | null => {
+      const strictGroup = selectedPool.filter(
+        item => item.checkpointId === cp && item.kind === kind
+      );
+      if (strictGroup.length === 0) {
+        return null;
       }
-      // Fallback only for legacy pools smaller than 14 items (e.g. Number Dock before expansion)
-      if (chosen.length < count) {
-        let idx = 0;
-        while (chosen.length < count) {
-          const item = ranked[idx % ranked.length];
-          chosen.push(
-            shuffleActivityOptions({ ...item, checkpointId: cp }, seed + chosen.length + cp.length)
+      const ranked = rankGroup(strictGroup);
+      const notAvoided = ranked.filter(item => !avoidIds.has(item.id));
+      const poolToPick = notAvoided.length > 0 ? notAvoided : ranked;
+
+      let picked = poolToPick[0];
+      if (preferNewTopic && preferNewTopic.size > 0) {
+        const freshTopic = poolToPick.find(item => !preferNewTopic.has(item.topic));
+        if (freshTopic) picked = freshTopic;
+      }
+      avoidIds.add(picked.id);
+      if (preferNewTopic) preferNewTopic.add(picked.topic);
+      return shuffleActivityOptions({ ...picked, checkpointId: cp }, seed + slotIdx + cp.length);
+    };
+
+    const buildFixedSlotCheckpoint = (
+      cp: Exclude<QuestCheckpointId, 'final-crate'>
+    ): QuestActivityItem[] => {
+      const slots = REQUIRED_MATHS_GATE_SLOTS[cp];
+      const chosen: QuestActivityItem[] = [];
+      for (let i = 0; i < slots.length; i += 1) {
+        const kind = slots[i];
+        const picked = pickOneFromGroup(cp, kind, i, usedIdsInQuest);
+        if (picked) {
+          chosen.push(picked);
+        } else {
+          // Strict gate+kind group is completely empty (island not yet expanded in this branch).
+          // Warn explicitly and avoid borrowing from another gate where possible.
+          const sameGateAny = rankGroup(
+            selectedPool.filter(item => item.checkpointId === cp && !usedIdsInQuest.has(item.id))
           );
-          idx += 1;
+          const fallback = sameGateAny[0] ?? rankGroup(selectedPool.filter(item => item.kind === kind))[0] ?? rankGroup(selectedPool)[0];
+          if (fallback) {
+            console.warn(
+              `[GateStructure] ${islandId}/${tier} missing ${cp}:${kind}; temporarily falling back to ${fallback.id}`
+            );
+            usedIdsInQuest.add(fallback.id);
+            chosen.push(
+              shuffleActivityOptions({ ...fallback, checkpointId: cp }, seed + i + cp.length)
+            );
+          }
         }
       }
       return chosen;
     };
 
-    const trailGate = buildCheckpoint('trail-gate');
-    const puzzleRuins = buildCheckpoint('puzzle-ruins');
-    const guardianBridge = buildCheckpoint('guardian-bridge');
-    const finalCrate = buildCheckpoint('final-crate');
+    const buildCrateSet = (
+      count: number,
+      avoidIds: Set<string>,
+      seedOffset: number
+    ): QuestActivityItem[] => {
+      const crateGroup = selectedPool.filter(item => item.checkpointId === 'final-crate');
+      if (crateGroup.length === 0) {
+        const anyFallback = rankGroup(selectedPool).slice(0, count);
+        return anyFallback.map((item, i) =>
+          shuffleActivityOptions({ ...item, checkpointId: 'final-crate' }, seed + seedOffset + i)
+        );
+      }
 
-    // Crate retry pool strictly follows the learner's current tier AND excludes ALL seen IDs in this quest
-    const excludedIds = new Set<string>(
+      const ranked = rankGroup(crateGroup);
+      const localAvoid = new Set<string>(avoidIds);
+      const usedTopics = new Set<string>();
+      const chosen: QuestActivityItem[] = [];
+      let interactiveCount = 0;
+      const MAX_INTERACTIVE = 2;
+
+      const tryPass = (
+        allowPreviouslySeen: boolean,
+        allowSeenInQuest: boolean,
+        enforceTopicDiversity: boolean
+      ) => {
+        for (const item of ranked) {
+          if (chosen.length >= count) break;
+          if (chosen.some(c => c.id === item.id)) continue;
+          if (!allowSeenInQuest && localAvoid.has(item.id)) continue;
+          if (!allowPreviouslySeen && seenOrder.has(item.id)) continue;
+          if (item.kind !== 'mcq' && interactiveCount >= MAX_INTERACTIVE) continue;
+          if (enforceTopicDiversity && usedTopics.has(item.topic)) continue;
+          chosen.push(item);
+          localAvoid.add(item.id);
+          usedTopics.add(item.topic);
+          if (item.kind !== 'mcq') interactiveCount += 1;
+        }
+      };
+
+      // 1. Unseen across sessions & quest, distinct topics (<=1 per topic & <=2 interactive)
+      tryPass(false, false, true);
+      // 2. Unseen across sessions & quest, relax topic diversity if needed
+      tryPass(false, false, false);
+      // 3. Previously seen (oldest first) but not yet in this quest, distinct topics
+      tryPass(true, false, true);
+      // 4. Previously seen (oldest first) but not yet in this quest, any topic
+      tryPass(true, false, false);
+      // 5. Only if crate group itself has fewer than `count` items, recycle oldest-seen from final-crate
+      tryPass(true, true, true);
+      tryPass(true, true, false);
+
+      return chosen.slice(0, count).map((item, i) => {
+        avoidIds.add(item.id);
+        return shuffleActivityOptions(
+          { ...item, checkpointId: 'final-crate' },
+          seed + seedOffset + i
+        );
+      });
+    };
+
+    const trailGate = buildFixedSlotCheckpoint('trail-gate');
+    const puzzleRuins = buildFixedSlotCheckpoint('puzzle-ruins');
+    const guardianBridge = buildFixedSlotCheckpoint('guardian-bridge');
+    const finalCrate = buildCrateSet(5, usedIdsInQuest, 40);
+
+    // Crate retry pool strictly uses final-crate group, same tier, mostly mcq (<=2 interactive),
+    // excluding ALL IDs seen in this quest (or explicit excludeCrateIds).
+    const retryExclude = new Set<string>(
       adaptive?.excludeCrateIds && adaptive.excludeCrateIds.length > 0
         ? adaptive.excludeCrateIds
         : [...usedIdsInQuest]
     );
-    const retryCandidates = selectedPool.filter(item => !excludedIds.has(item.id));
-    const retrySource = retryCandidates.length >= 5 ? retryCandidates : selectedPool.filter(item => !finalCrate.some(fc => fc.id === item.id));
-    const retryPool = (retrySource.length >= 5 ? retrySource : selectedPool).slice(0, 5).map((item, i) =>
-      shuffleActivityOptions({ ...item, checkpointId: 'final-crate' }, seed + 100 + i)
-    );
+    const retryPool = buildCrateSet(5, retryExclude, 100);
 
     return {
       subjectId,

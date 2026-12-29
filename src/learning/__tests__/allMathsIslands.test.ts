@@ -38,9 +38,11 @@ describe('All 6 Grade 7 Mathematics islands: bespoke art, gate variety, and 3-ti
     }
   });
 
-  it('uses unseen questions first and fills only the gap with the oldest seen ones', () => {
+  it('uses unseen questions first within the same gate and fills only the gap with the oldest seen ones from that gate', () => {
     const pool = FRACTION_FALLS_TIER_POOLS.standard;
-    const seen = new Set(pool.slice(0, 12).map(q => q.id));
+    const crateItems = pool.filter(q => q.checkpointId === 'final-crate');
+    // Mark all but 3 final-crate items as seen (oldest first)
+    const seen = new Set(crateItems.slice(0, crateItems.length - 3).map(q => q.id));
     const pack = buildQuestPackFromPool('maths', 'fraction-falls', [], {
       targetTier: 'standard',
       targetDifficulty: 2,
@@ -48,19 +50,15 @@ describe('All 6 Grade 7 Mathematics islands: bespoke art, gate variety, and 3-ti
       shuffleSeed: 3,
       seenQuestionIds: seen,
     });
-    const questIds = [
-      ...pack!.checkpoints['trail-gate'],
-      ...pack!.checkpoints['puzzle-ruins'],
-      ...pack!.checkpoints['guardian-bridge'],
-      ...pack!.checkpoints['final-crate'],
-    ].map(q => q.id);
-    // All 12 unseen items must appear before the 2 oldest seen items
-    const unseenIds = pool.slice(12).map(q => q.id);
-    const unseenUsed = questIds.filter(id => unseenIds.includes(id));
-    expect(unseenUsed.length).toBe(12);
-    const seenUsed = questIds.filter(id => seen.has(id));
-    expect(seenUsed).toContain(pool[0].id);
-    expect(seenUsed).toContain(pool[1].id);
+    const crateIds = pack!.checkpoints['final-crate'].map(q => q.id);
+    const unseenCrateIds = crateItems.slice(crateItems.length - 3).map(q => q.id);
+    for (const id of unseenCrateIds) {
+      expect(crateIds).toContain(id);
+    }
+    // Gap of 2 is filled with the oldest seen items from the same gate
+    const seenUsed = crateIds.filter(id => seen.has(id));
+    expect(seenUsed.length).toBe(2);
+    expect(seenUsed).toContain(crateItems[0].id);
   });
 
   it('gives shape-shore, data-dunes, ratio-reef, and algebra-atoll distinct per-gate formats across all 3 tiers', () => {

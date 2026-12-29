@@ -304,8 +304,10 @@ export function selectRemainingTierActivities(params: {
   objectiveId: string;
   count: number;
   excludeIds: string[];
+  checkpointId?: string;
+  slotKinds?: AdaptiveActivityKind[];
 }): { activities: QuestActivityItem[]; adapted: boolean; reason?: string } {
-  const { islandId, tierPools, targetTier, objectiveId, count, excludeIds } = params;
+  const { islandId, tierPools, targetTier, objectiveId, count, excludeIds, checkpointId, slotKinds } = params;
   if (count <= 0) return { activities: [], adapted: true };
   if (!tierPools) {
     const reason = `Island "${islandId}" has no tier-distinct pool for "${targetTier}"`;
@@ -321,15 +323,42 @@ export function selectRemainingTierActivities(params: {
   }
 
   const excludeSet = new Set(excludeIds);
-  const unused = pool.filter(item => !excludeSet.has(item.id));
-  const used = pool.filter(item => excludeSet.has(item.id));
+  const pickedIds = new Set<string>();
 
-  const prioritizeSkill = (list: QuestActivityItem[]) => [
+  const prioritize = (list: QuestActivityItem[]) => [
     ...list.filter(item => item.objectiveId === objectiveId),
     ...list.filter(item => item.objectiveId !== objectiveId),
   ];
 
-  const ordered = [...prioritizeSkill(unused), ...prioritizeSkill(used)];
+  // Strict per-slot selection when checkpointId or slotKinds are provided:
+  // replacement items MUST stay in the same gate and activity kind.
+  if (checkpointId || (slotKinds && slotKinds.length > 0)) {
+    const activities: QuestActivityItem[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const wantedKind = slotKinds?.[i];
+      const strict = pool.filter(
+        item =>
+          (!checkpointId || item.checkpointId === checkpointId) &&
+          (!wantedKind || item.kind === wantedKind)
+      );
+      if (strict.length === 0) {
+        const reason = `Island "${islandId}" tier "${targetTier}" lacks "${checkpointId ?? '*'}:${wantedKind ?? '*'}"`;
+        console.warn(`[Adaptive] ${reason}`);
+        return { activities: [], adapted: false, reason };
+      }
+      const unused = strict.filter(item => !excludeSet.has(item.id) && !pickedIds.has(item.id));
+      const fallback = strict.filter(item => !pickedIds.has(item.id));
+      const chosen = prioritize(unused)[0] ?? prioritize(fallback)[0] ?? strict[i % strict.length];
+      pickedIds.add(chosen.id);
+      activities.push(chosen);
+    }
+    return { activities, adapted: true };
+  }
+
+  const unused = pool.filter(item => !excludeSet.has(item.id));
+  const used = pool.filter(item => excludeSet.has(item.id));
+
+  const ordered = [...prioritize(unused), ...prioritize(used)];
   const activities: QuestActivityItem[] = [];
   for (let i = 0; i < count; i += 1) {
     activities.push(ordered[i % ordered.length]);

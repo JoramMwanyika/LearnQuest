@@ -184,6 +184,7 @@ export default function App() {
   const [failedCrateIds, setFailedCrateIds] = useState<string[]>([]);
   const [seenQuestionIdsInQuest, setSeenQuestionIdsInQuest] = useState<string[]>([]);
   const [persistedSeenIds, setPersistedSeenIds] = useState<Set<string>>(() => new Set());
+  const [seenIdsLoadedFor, setSeenIdsLoadedFor] = useState<string | null>(null);
   const [dailyBatchItems, setDailyBatchItems] = useState<QuestActivityItem[]>([]);
   const [lockedRetryActivities, setLockedRetryActivities] = useState<QuestActivityItem[] | null>(null);
   const [shortInput, setShortInput] = useState('');
@@ -512,8 +513,17 @@ export default function App() {
     const resumingMidCheckpoint = Boolean(existingQuest && !existingQuest.crateOpened && (existingQuest.checkpointStep ?? 0) > 0);
     if (resumingMidCheckpoint) {
       setPersistedSeenIds(new Set());
+      setSeenIdsLoadedFor(island.id);
     } else {
-      void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+      setSeenIdsLoadedFor(null);
+      void loadSeenQuestionIds(island.id)
+        .then(ids => {
+          setPersistedSeenIds(ids);
+          setSeenIdsLoadedFor(island.id);
+        })
+        .catch(() => {
+          setSeenIdsLoadedFor(island.id);
+        });
     }
     if (subject === 'maths') {
       void fetchAndCacheDailyMathsBatch(island.id)
@@ -749,9 +759,11 @@ export default function App() {
 
   const activeActivity: QuestActivityItem | null = activeActivities[missionStep] ?? null;
 
-  // Save checkpoint question IDs immediately when a checkpoint starts (not only after pressing Next)
+  // Save checkpoint question IDs immediately when a checkpoint starts (not only after pressing Next),
+  // but wait for persisted seen-question IDs to finish loading first so restarts never lock stale items.
   useEffect(() => {
     if (!showLesson || !selected || crateReady || crateRetryRound > 0) return;
+    if (seenIdsLoadedFor !== selected.id) return;
     if (activeActivities.length === 0) return;
     const existing = questProgressMap[selected.id]?.lockedCheckpointIds?.[activeCheckpoint];
     if (existing && existing.length > 0) return;
@@ -765,7 +777,7 @@ export default function App() {
       },
       updatedAt: new Date().toISOString(),
     });
-  }, [showLesson, selected, crateReady, crateRetryRound, activeCheckpoint, activeActivities, questProgressMap, subject]);
+  }, [showLesson, selected, crateReady, crateRetryRound, seenIdsLoadedFor, activeCheckpoint, activeActivities, questProgressMap, subject]);
   const activeActivityText = useMemo(
     () => (activeActivity ? getActivityText(activeActivity, language) : null),
     [activeActivity, language]
@@ -932,8 +944,17 @@ export default function App() {
     const resumingMidCp = Boolean(resumeSameActive && (existingQuest.checkpointStep ?? 0) > 0);
     if (resumingMidCp) {
       setPersistedSeenIds(new Set());
+      setSeenIdsLoadedFor(island.id);
     } else {
-      void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+      setSeenIdsLoadedFor(null);
+      void loadSeenQuestionIds(island.id)
+        .then(ids => {
+          setPersistedSeenIds(ids);
+          setSeenIdsLoadedFor(island.id);
+        })
+        .catch(() => {
+          setSeenIdsLoadedFor(island.id);
+        });
     }
     if (subject === 'maths') {
       void fetchAndCacheDailyMathsBatch(island.id)
@@ -1003,10 +1024,14 @@ export default function App() {
     setAdaptiveMap(prev => ({ ...prev, [subject]: updatedAdaptive }));
 
     // Replace ALL remaining unanswered questions when tier changes (drop OR promotion).
-    // Quest length (4/4/5/5) and the 4/5 crate rule stay unchanged.
+    // For Maths islands, keep every replacement inside the same gate and activity type.
     const remainingCount = baseActiveActivities.length - (missionStep + 1);
     if (tierChanged && remainingCount > 0) {
       const answeredIds = activeActivities.slice(0, missionStep + 1).map(a => a.id);
+      const remainingSlotKinds =
+        subject === 'maths'
+          ? baseActiveActivities.slice(missionStep + 1).map(a => a.kind)
+          : undefined;
       const swap = selectRemainingTierActivities({
         islandId: selected.id,
         tierPools: questPack?.tierPools,
@@ -1014,6 +1039,7 @@ export default function App() {
         objectiveId: activity.objectiveId,
         count: remainingCount,
         excludeIds: answeredIds,
+        ...(subject === 'maths' ? { checkpointId: activeCheckpoint, slotKinds: remainingSlotKinds } : {}),
       });
       if (swap.adapted && swap.activities.length > 0) {
         setActivityOverrides(prev => {
