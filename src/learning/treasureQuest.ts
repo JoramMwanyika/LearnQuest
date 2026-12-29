@@ -25,9 +25,9 @@ export const QUEST_CHECKPOINTS: QuestCheckpointDef[] = [
     emoji: '🏮',
     titleEn: 'Trail Gate',
     titleSw: 'Lango la Njia',
-    tagEn: 'Light 4 lanterns',
-    tagSw: 'Taa 4',
-    questionCount: 4,
+    tagEn: 'Light 3 lanterns',
+    tagSw: 'Taa 3',
+    questionCount: 3,
   },
   {
     id: 'puzzle-ruins',
@@ -35,9 +35,9 @@ export const QUEST_CHECKPOINTS: QuestCheckpointDef[] = [
     emoji: '🧩',
     titleEn: 'Puzzle Ruins',
     titleSw: 'Magofu ya Fumbo',
-    tagEn: 'Repair the path',
-    tagSw: 'Rekebisha njia',
-    questionCount: 4,
+    tagEn: '3 interactive puzzles',
+    tagSw: 'Mafumbo 3',
+    questionCount: 3,
   },
   {
     id: 'guardian-bridge',
@@ -45,9 +45,9 @@ export const QUEST_CHECKPOINTS: QuestCheckpointDef[] = [
     emoji: '🛡️',
     titleEn: 'Guardian Bridge',
     titleSw: 'Daraja la Mlinzi',
-    tagEn: 'Break the guard',
-    tagSw: 'Pambano',
-    questionCount: 5,
+    tagEn: 'Defeat the guardian',
+    tagSw: 'Mshinde mlinzi',
+    questionCount: 3,
   },
   {
     id: 'final-crate',
@@ -67,6 +67,40 @@ export const CHECKPOINT_ORDER: QuestCheckpointId[] = [
   'guardian-bridge',
   'final-crate',
 ];
+
+const MATHS_ISLAND_IDS = new Set([
+  'number-dock',
+  'fraction-falls',
+  'shape-shore',
+  'data-dunes',
+  'ratio-reef',
+  'algebra-atoll',
+]);
+
+/**
+ * Returns checkpoint definitions adjusted for Grade 7 Mathematics islands (3/3/3/5)
+ * while leaving all other subjects unchanged (4/4/5/5).
+ */
+export function getQuestCheckpointsForIsland(islandId: string): QuestCheckpointDef[] {
+  if (!MATHS_ISLAND_IDS.has(islandId)) return QUEST_CHECKPOINTS;
+  return QUEST_CHECKPOINTS.map(cp => {
+    if (cp.id === 'trail-gate') {
+      return {
+        ...cp,
+        tagEn: 'Light 3 lanterns',
+        tagSw: 'Taa 3',
+        questionCount: 3,
+      };
+    }
+    if (cp.id === 'puzzle-ruins') {
+      return { ...cp, questionCount: 3 };
+    }
+    if (cp.id === 'guardian-bridge') {
+      return { ...cp, questionCount: 3 };
+    }
+    return { ...cp, questionCount: 5 };
+  });
+}
 
 export function createInitialQuestProgress(
   subjectId: SubjectId,

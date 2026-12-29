@@ -94,17 +94,26 @@ describe('Number Dock parametric generator (KICD 2021 DRAFT)', () => {
         expect(q.hintSw.trim().length).toBeGreaterThan(0);
         expect(q.explanation.trim().length).toBeGreaterThan(0);
         expect(q.explanationSw.trim().length).toBeGreaterThan(0);
-        expect(q.options?.length).toBe(3);
-        expect(q.optionsSw?.length).toBe(3);
-        expect(new Set(q.options!.map(o => o.trim().toLowerCase())).size).toBe(3);
-        expect(q.correctAnswer).toBeGreaterThanOrEqual(0);
-        expect(q.correctAnswer).toBeLessThan(q.options!.length);
-        for (let i = 0; i < q.options!.length; i += 1) {
-          if (i === q.correctAnswer) continue;
-          const fb = q.wrongOptionFeedback?.[i];
-          expect(fb?.misconceptionId, `${q.id} opt ${i}`).toBeTruthy();
-          expect(fb?.explanation, `${q.id} opt ${i}`).toBeTruthy();
-          expect(fb?.explanationSw, `${q.id} opt ${i}`).toBeTruthy();
+        if (q.kind === 'mcq') {
+          expect(q.options?.length).toBe(3);
+          expect(q.optionsSw?.length).toBe(3);
+          expect(new Set(q.options!.map(o => o.trim().toLowerCase())).size, `${q.id}: ${JSON.stringify(q.options)}`).toBe(3);
+          expect(q.correctAnswer).toBeGreaterThanOrEqual(0);
+          expect(q.correctAnswer).toBeLessThan(q.options!.length);
+          for (let i = 0; i < q.options!.length; i += 1) {
+            if (i === q.correctAnswer) continue;
+            const fb = q.wrongOptionFeedback?.[i];
+            expect(fb?.misconceptionId, `${q.id} opt ${i}`).toBeTruthy();
+            expect(fb?.explanation, `${q.id} opt ${i}`).toBeTruthy();
+            expect(fb?.explanationSw, `${q.id} opt ${i}`).toBeTruthy();
+          }
+        } else if (q.kind === 'order') {
+          expect(q.orderSteps?.length, q.id).toBeGreaterThanOrEqual(3);
+          expect(q.orderStepsSw?.length, q.id).toBe(q.orderSteps!.length);
+        } else if (q.kind === 'match') {
+          expect(q.matchPairs?.length, q.id).toBeGreaterThanOrEqual(3);
+        } else {
+          expect(q.acceptedAnswers?.length, q.id).toBeGreaterThanOrEqual(1);
         }
       }
     }

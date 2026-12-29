@@ -68,6 +68,7 @@ import {
 import {
   buildQuestPackFromPool,
   getActivityText,
+  isValidCheckpointSequence,
   matchesExactShortAnswer,
   restoreActivitiesByIds,
   shuffleActivityOptions,
@@ -184,6 +185,7 @@ export default function App() {
   const [failedCrateIds, setFailedCrateIds] = useState<string[]>([]);
   const [seenQuestionIdsInQuest, setSeenQuestionIdsInQuest] = useState<string[]>([]);
   const [persistedSeenIds, setPersistedSeenIds] = useState<Set<string>>(() => new Set());
+  const [seenIdsLoadedFor, setSeenIdsLoadedFor] = useState<string | null>(null);
   const [dailyBatchItems, setDailyBatchItems] = useState<QuestActivityItem[]>([]);
   const [lockedRetryActivities, setLockedRetryActivities] = useState<QuestActivityItem[] | null>(null);
   const [shortInput, setShortInput] = useState('');
@@ -512,8 +514,17 @@ export default function App() {
     const resumingMidCheckpoint = Boolean(existingQuest && !existingQuest.crateOpened && (existingQuest.checkpointStep ?? 0) > 0);
     if (resumingMidCheckpoint) {
       setPersistedSeenIds(new Set());
+      setSeenIdsLoadedFor(island.id);
     } else {
-      void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+      setSeenIdsLoadedFor(null);
+      void loadSeenQuestionIds(island.id)
+        .then(ids => {
+          setPersistedSeenIds(ids);
+          setSeenIdsLoadedFor(island.id);
+        })
+        .catch(() => {
+          setSeenIdsLoadedFor(island.id);
+        });
     }
     if (subject === 'maths') {
       void fetchAndCacheDailyMathsBatch(island.id)
@@ -736,7 +747,7 @@ export default function App() {
           ...questPack.retryPool,
         ];
         const restored = restoreActivitiesByIds(lockedIds, allPoolItems, activeCheckpoint, questionRound);
-        if (restored) return restored;
+        if (restored && isValidCheckpointSequence(activeCheckpoint, restored)) return restored;
       }
     }
     return questPack.checkpoints[activeCheckpoint] ?? [];
@@ -749,9 +760,11 @@ export default function App() {
 
   const activeActivity: QuestActivityItem | null = activeActivities[missionStep] ?? null;
 
-  // Save checkpoint question IDs immediately when a checkpoint starts (not only after pressing Next)
+  // Save checkpoint question IDs immediately when a checkpoint starts (not only after pressing Next),
+  // but wait for persisted seen-question IDs to finish loading first so restarts never lock stale items.
   useEffect(() => {
     if (!showLesson || !selected || crateReady || crateRetryRound > 0) return;
+    if (seenIdsLoadedFor !== selected.id) return;
     if (activeActivities.length === 0) return;
     const existing = questProgressMap[selected.id]?.lockedCheckpointIds?.[activeCheckpoint];
     if (existing && existing.length > 0) return;
@@ -765,7 +778,7 @@ export default function App() {
       },
       updatedAt: new Date().toISOString(),
     });
-  }, [showLesson, selected, crateReady, crateRetryRound, activeCheckpoint, activeActivities, questProgressMap, subject]);
+  }, [showLesson, selected, crateReady, crateRetryRound, seenIdsLoadedFor, activeCheckpoint, activeActivities, questProgressMap, subject]);
   const activeActivityText = useMemo(
     () => (activeActivity ? getActivityText(activeActivity, language) : null),
     [activeActivity, language]
@@ -842,12 +855,18 @@ export default function App() {
       }
       setPersistedSeenIds(prev => {
         const next = new Set(prev);
-        for (const qid of seenQuestionIdsInQuest) next.add(qid);
+        for (const qid of seenQuestionIdsInQuest) {
+          next.delete(qid);
+          next.add(qid);
+        }
         return next;
       });
       void loadSeenQuestionIds(selected.id).then(ids => setPersistedSeenIds(prev => {
-        const merged = new Set(prev);
-        for (const qid of ids) merged.add(qid);
+        const merged = new Set(ids);
+        for (const qid of prev) {
+          merged.delete(qid);
+          merged.add(qid);
+        }
         return merged;
       })).catch(() => undefined);
       if (subject === 'maths') {
@@ -932,8 +951,17 @@ export default function App() {
     const resumingMidCp = Boolean(resumeSameActive && (existingQuest.checkpointStep ?? 0) > 0);
     if (resumingMidCp) {
       setPersistedSeenIds(new Set());
+      setSeenIdsLoadedFor(island.id);
     } else {
-      void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+      setSeenIdsLoadedFor(null);
+      void loadSeenQuestionIds(island.id)
+        .then(ids => {
+          setPersistedSeenIds(ids);
+          setSeenIdsLoadedFor(island.id);
+        })
+        .catch(() => {
+          setSeenIdsLoadedFor(island.id);
+        });
     }
     if (subject === 'maths') {
       void fetchAndCacheDailyMathsBatch(island.id)
@@ -1003,10 +1031,11 @@ export default function App() {
     setAdaptiveMap(prev => ({ ...prev, [subject]: updatedAdaptive }));
 
     // Replace ALL remaining unanswered questions when tier changes (drop OR promotion).
-    // Quest length (4/4/5/5) and the 4/5 crate rule stay unchanged.
+    // Keep every replacement strictly inside the same gate and activity type on ALL islands.
     const remainingCount = baseActiveActivities.length - (missionStep + 1);
     if (tierChanged && remainingCount > 0) {
       const answeredIds = activeActivities.slice(0, missionStep + 1).map(a => a.id);
+      const remainingSlotKinds = baseActiveActivities.slice(missionStep + 1).map(a => a.kind);
       const swap = selectRemainingTierActivities({
         islandId: selected.id,
         tierPools: questPack?.tierPools,
@@ -1014,6 +1043,8 @@ export default function App() {
         objectiveId: activity.objectiveId,
         count: remainingCount,
         excludeIds: answeredIds,
+        checkpointId: activeCheckpoint,
+        slotKinds: remainingSlotKinds,
       });
       if (swap.adapted && swap.activities.length > 0) {
         setActivityOverrides(prev => {
@@ -1056,6 +1087,10 @@ export default function App() {
 
   function handleActivityMistake(activity: QuestActivityItem, nextWrongCount: number, customHint?: string) {
     setGuardianCombo(0);
+    setSeenQuestionIdsInQuest(prev => (prev.includes(activity.id) ? prev : [...prev, activity.id]));
+    if (selected) {
+      void markQuestionSeen(selected.id, adaptivePlanProfile.tier, activity.id);
+    }
     if (nextWrongCount === 1) {
       recordEffortAttempt(true, customHint);
       return;
@@ -1079,6 +1114,10 @@ export default function App() {
   function markCurrentActivityCorrect() {
     if (stepSolved || !activeActivity) return;
     setStepSolved(true);
+    setSeenQuestionIdsInQuest(prev => (prev.includes(activeActivity.id) ? prev : [...prev, activeActivity.id]));
+    if (selected) {
+      void markQuestionSeen(selected.id, adaptivePlanProfile.tier, activeActivity.id);
+    }
     const attemptsUsed = wrongAttemptsOnStep + 1;
     setWrongAttemptsOnStep(0);
     recordAdaptiveDecisionOnce({
@@ -1094,22 +1133,26 @@ export default function App() {
     if (activeCheckpoint === 'guardian-bridge') {
       nextCombo = guardianCombo + 1;
       setGuardianCombo(nextCombo);
+      const shieldTriggerHit = Math.max(1, Math.floor(activeActivities.length / 2));
+      const nextHits = Math.min(activeActivities.length, guardianHits + 1);
+      setGuardianHits(nextHits);
+
       if (guardianShieldUp && !guardianShieldBroken) {
         shieldBrokenNow = true;
         setGuardianShieldBroken(true);
         setGuardianShieldUp(false);
-        setToast(language === 'sw' ? 'Ngao imevunjika! Pigo zuri!' : 'Shield broken! Great strike!');
-      } else {
-        const nextHits = Math.min(activeActivities.length, guardianHits + 1);
-        setGuardianHits(nextHits);
-        if (nextHits === 2 && !guardianShieldBroken) {
-          setGuardianShieldUp(true);
-          setToast(
-            language === 'sw'
-              ? 'Mlinzi ameinua ngao! Jibu sahihi lijalo litaivunja!'
-              : 'Guardian raised a shield! Next right answer breaks it!'
-          );
-        }
+        setToast(
+          language === 'sw'
+            ? 'Ngao imevunjika! Umempiga mlinzi!'
+            : 'Shield broken! Direct hit!'
+        );
+      } else if (nextHits === shieldTriggerHit && !guardianShieldBroken) {
+        setGuardianShieldUp(true);
+        setToast(
+          language === 'sw'
+            ? 'Mlinzi ameinua ngao! Jibu sahihi lijalo litaivunja!'
+            : 'Guardian raised a shield! Next right answer breaks it!'
+        );
       }
     }
 
@@ -1312,9 +1355,17 @@ export default function App() {
         updatedAt: new Date().toISOString(),
       };
       await updateQuestProgress(updated);
+      if (selected) {
+        for (const a of activeActivities) {
+          void markQuestionSeen(selected.id, adaptivePlanProfile.tier, a.id);
+        }
+      }
       setPersistedSeenIds(prev => {
         const next = new Set(prev);
-        for (const a of activeActivities) next.add(a.id);
+        for (const a of activeActivities) {
+          next.delete(a.id);
+          next.add(a.id);
+        }
         return next;
       });
       setActiveCheckpoint(nextCp);
@@ -2226,6 +2277,22 @@ export default function App() {
                   setShortInput('');
                   setStudyMode('revision');
                   setQuestionRound(r => r + 1);
+                  if (selected) {
+                    setPersistedSeenIds(prev => {
+                      const next = new Set(prev);
+                      for (const qid of seenQuestionIdsInQuest) {
+                        next.delete(qid);
+                        next.add(qid);
+                      }
+                      return next;
+                    });
+                    void loadSeenQuestionIds(selected.id)
+                      .then(ids => {
+                        setPersistedSeenIds(ids);
+                        setSeenIdsLoadedFor(selected.id);
+                      })
+                      .catch(() => undefined);
+                  }
                 }}
                 onNextIsland={
                   nextIslandOption
@@ -2386,7 +2453,7 @@ export default function App() {
                 {activeCheckpoint === 'trail-gate' && (
                   <div className="checkpoint-visual-row" aria-label="Lanterns lit">
                     {activeActivities.map((act, idx) => {
-                      const lit = idx < stepCorrectCount || (idx === missionStep && stepSolved);
+                      const lit = idx < stepCorrectCount;
                       return (
                         <span key={act.id} className={`lantern-pip ${lit ? 'is-lit' : ''}`}>
                           {lit ? '🏮' : '🕯️'}
@@ -2400,14 +2467,38 @@ export default function App() {
                 {activeCheckpoint === 'puzzle-ruins' && (
                   <div className="checkpoint-visual-row" aria-label="Path stones repaired">
                     {activeActivities.map((act, idx) => {
-                      const fixed = idx < stepCorrectCount || (idx === missionStep && stepSolved);
+                      const fixed = idx < stepCorrectCount;
+                      const kindIcon = act.kind === 'order' ? '🔀' : act.kind === 'match' ? '🔗' : '⌨️';
+                      const kindLabel =
+                        act.kind === 'order'
+                          ? (language === 'sw' ? 'Panga' : 'Order')
+                          : act.kind === 'match'
+                            ? (language === 'sw' ? 'Linganisha' : 'Match')
+                            : (language === 'sw' ? 'Andika' : 'Type');
                       return (
-                        <span key={act.id} className={`stone-pip ${fixed ? 'is-fixed' : ''}`}>
-                          {fixed ? '🧱' : '◻️'}
+                        <span key={act.id} className={`stone-pip ${fixed ? 'is-fixed' : ''}`} title={kindLabel}>
+                          {fixed ? '✅' : kindIcon} {kindLabel}
                         </span>
                       );
                     })}
-                    <small>{stepCorrectCount}/{activeActivities.length} {language === 'sw' ? 'mawe yamerekebishwa' : 'stones repaired'}</small>
+                    <small>{stepCorrectCount}/{activeActivities.length} {language === 'sw' ? 'mafumbo yamekamilika' : 'puzzles solved'}</small>
+                  </div>
+                )}
+
+                {activeCheckpoint === 'final-crate' && (
+                  <div className="checkpoint-visual-row" aria-label="Treasure crate keys">
+                    {activeActivities.map((act, idx) => {
+                      const earned = idx < stepCorrectCount;
+                      return (
+                        <span key={act.id} className={`stone-pip ${earned ? 'is-fixed' : ''}`}>
+                          {earned ? '🗝️' : '🔒'}
+                        </span>
+                      );
+                    })}
+                    <small>
+                      {stepCorrectCount}/{activeActivities.length}{' '}
+                      {language === 'sw' ? '(4/5 kufungua sanduku)' : '(4/5 opens crate)'}
+                    </small>
                   </div>
                 )}
 

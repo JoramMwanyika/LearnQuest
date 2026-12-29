@@ -52,7 +52,6 @@ const OUTCOME_TEXT: Record<OutcomeTag, string> = {
 const OUTCOMES: OutcomeTag[] = [
   '1.3a', '1.3b', '1.3c', '1.3d', '1.3e', '1.3f', '1.3g', '1.3h',
   '1.4a', '1.4b', '1.4c',
-  '1.5a', '1.5b',
 ];
 
 const DEC_PLACE_EN = ['tenths', 'hundredths', 'thousandths', 'ten-thousandths'];
@@ -475,7 +474,7 @@ function buildTierItems(tier: AdaptiveTier, targetPerOutcome = 9): QuestActivity
 }
 
 export const GENERATED_FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: buildTierItems('gentle', 9),
-  standard: buildTierItems('standard', 9),
-  challenge: buildTierItems('challenge', 9),
+  gentle: buildTierItems('gentle', 11),
+  standard: buildTierItems('standard', 11),
+  challenge: buildTierItems('challenge', 11),
 };

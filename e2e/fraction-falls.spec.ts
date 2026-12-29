@@ -88,9 +88,13 @@ test('Fraction Falls shows specific misconception hints after 1st and 2nd wrong 
   await actionBtn.click();
   await expect(page.locator('.ctrl-action-btn', { hasText: /Sail Map/i })).toBeVisible({ timeout: 10_000 });
 
-  // Open Trail Gate card
+  // Open the island modal and explicitly ensure Trail Gate is selected and active
   await walkOffDockUntilInteract(page, actionBtn);
   await actionBtn.click();
+  const trailGateNodeEn = page.locator('.quest-trail .quest-node').first();
+  await trailGateNodeEn.click();
+  await expect(trailGateNodeEn).toHaveClass(/is-active/);
+  await expect(trailGateNodeEn).toContainText(/Trail Gate/i);
 
   // Check quest length label ("Light 3 lanterns") and New Set is hidden
   await expect(page.locator('.quest-trail')).toContainText(/Light 3 lanterns/i);
@@ -128,10 +132,14 @@ test('Fraction Falls shows specific misconception hints after 1st and 2nd wrong 
   await page.locator('.settings-gear-btn').last().click();
   await page.getByRole('button', { name: /Kiswahili/i }).click();
 
-  // Wait for Phaser scene refresh after language change, walk off dock so action button is Interact, and reopen
+  // Wait for Phaser scene refresh after language change, walk off dock so action button is Interact, and reopen Trail Gate
   await expect(page.locator('.ctrl-action-btn', { hasText: /Ramani/i })).toBeVisible({ timeout: 10_000 });
   await walkOffDockUntilInteract(page, actionBtn);
   await actionBtn.click();
+  const trailGateNodeSw = page.locator('.quest-trail .quest-node').first();
+  await trailGateNodeSw.click();
+  await expect(trailGateNodeSw).toHaveClass(/is-active/);
+  await expect(trailGateNodeSw).toContainText(/Lango la Njia/i);
   await expect(page.locator('.quest-trail')).toContainText(/Taa 3/i);
   await expect(page.locator('.mode-switch-pills')).toContainText(/Soma/i);
   await expect(page.locator('.mode-switch-pills')).toContainText(/Mazoezi/i);

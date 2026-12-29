@@ -1,6 +1,7 @@
 import type { QuestActivityItem } from './discoveryHarbourQuest';
 import type { AdaptiveTier } from './adaptive';
 import { GENERATED_FRACTION_FALLS_TIER_POOLS } from './generators/fractionFallsGenerator';
+import { FRACTION_FALLS_EXTRA_GATE_ITEMS } from './fractionFallsGateItems';
 
 /**
  * Fraction Falls (Grade 7 Mathematics — Fractions, Decimals, Percentages & Ratios)
@@ -1812,25 +1813,50 @@ const BASE_FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> 
   ],
 };
 
-function ensureMinPoolSize(
+function buildFractionFallsTier(
   authored: QuestActivityItem[],
-  extras: QuestActivityItem[],
-  minSize = 24
+  extraGate: QuestActivityItem[],
+  generatorExtras: QuestActivityItem[],
+  minCrateCount = 15
 ): QuestActivityItem[] {
-  const out = [...authored];
+  // Keep every existing authored item intact; move the 3 legacy puzzle-ruins mcq items
+  // to trail-gate so puzzle-ruins holds strictly order / match / short-problem items.
+  const normalizedAuthored = authored.map(item =>
+    item.checkpointId === 'puzzle-ruins' && item.kind === 'mcq'
+      ? { ...item, checkpointId: 'trail-gate' as const }
+      : item
+  );
+  const out = [...normalizedAuthored, ...extraGate];
   const used = new Set(out.map(q => q.prompt.trim().toLowerCase()));
-  for (const item of extras) {
-    if (out.length >= minSize) break;
+  let crateCount = out.filter(q => q.checkpointId === 'final-crate').length;
+  for (const item of generatorExtras) {
+    if (crateCount >= minCrateCount) break;
     const key = item.prompt.trim().toLowerCase();
     if (used.has(key)) continue;
     used.add(key);
     out.push({ ...item, checkpointId: 'final-crate' });
+    crateCount += 1;
   }
   return out;
 }
 
 export const FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: ensureMinPoolSize(BASE_FRACTION_FALLS_TIER_POOLS.gentle, GENERATED_FRACTION_FALLS_TIER_POOLS.gentle, 24),
-  standard: ensureMinPoolSize(BASE_FRACTION_FALLS_TIER_POOLS.standard, GENERATED_FRACTION_FALLS_TIER_POOLS.standard, 24),
-  challenge: ensureMinPoolSize(BASE_FRACTION_FALLS_TIER_POOLS.challenge, GENERATED_FRACTION_FALLS_TIER_POOLS.challenge, 24),
+  gentle: buildFractionFallsTier(
+    BASE_FRACTION_FALLS_TIER_POOLS.gentle,
+    FRACTION_FALLS_EXTRA_GATE_ITEMS.gentle,
+    GENERATED_FRACTION_FALLS_TIER_POOLS.gentle,
+    15
+  ),
+  standard: buildFractionFallsTier(
+    BASE_FRACTION_FALLS_TIER_POOLS.standard,
+    FRACTION_FALLS_EXTRA_GATE_ITEMS.standard,
+    GENERATED_FRACTION_FALLS_TIER_POOLS.standard,
+    15
+  ),
+  challenge: buildFractionFallsTier(
+    BASE_FRACTION_FALLS_TIER_POOLS.challenge,
+    FRACTION_FALLS_EXTRA_GATE_ITEMS.challenge,
+    GENERATED_FRACTION_FALLS_TIER_POOLS.challenge,
+    15
+  ),
 };

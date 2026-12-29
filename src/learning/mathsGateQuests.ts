@@ -5,6 +5,10 @@ import { GENERATED_SHAPE_SHORE_TIER_POOLS } from './generators/shapeShoreGenerat
 import { GENERATED_DATA_DUNES_TIER_POOLS } from './generators/dataDunesGenerator';
 import { GENERATED_RATIO_REEF_TIER_POOLS } from './generators/ratioReefGenerator';
 import { GENERATED_ALGEBRA_ATOLL_TIER_POOLS } from './generators/algebraAtollGenerator';
+import { SHAPE_SHORE_EXTRA_GATE_ITEMS } from './shapeShoreGateItems';
+import { DATA_DUNES_EXTRA_GATE_ITEMS } from './dataDunesGateItems';
+import { RATIO_REEF_EXTRA_GATE_ITEMS } from './ratioReefGateItems';
+import { ALGEBRA_ATOLL_EXTRA_GATE_ITEMS } from './algebraAtollGateItems';
 
 /**
  * Rich, gate-staged, multi-format (`mcq`, `order`, `match`, `short-problem`)
@@ -761,40 +765,90 @@ function buildAlgebraAtoll(tier: AdaptiveTier): QuestActivityItem[] {
 function padToMinimumWithUnique(
   authored: QuestActivityItem[],
   generated: QuestActivityItem[],
-  minCount = 24
+  minCrateCount = 15
 ): QuestActivityItem[] {
   const out = [...authored];
   const usedPrompts = new Set(out.map(q => q.prompt.trim().toLowerCase()));
+  let crateCount = out.filter(q => q.checkpointId === 'final-crate').length;
   for (const cand of generated) {
-    if (out.length >= minCount) break;
+    if (crateCount >= minCrateCount) break;
     const key = cand.prompt.trim().toLowerCase();
     if (usedPrompts.has(key)) continue;
     usedPrompts.add(key);
     out.push({ ...cand, checkpointId: 'final-crate' });
+    crateCount += 1;
   }
   return out;
 }
 
 export const SHAPE_SHORE_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: padToMinimumWithUnique(buildShapeShore('gentle'), GENERATED_SHAPE_SHORE_TIER_POOLS.gentle, 24),
-  standard: padToMinimumWithUnique(buildShapeShore('standard'), GENERATED_SHAPE_SHORE_TIER_POOLS.standard, 24),
-  challenge: padToMinimumWithUnique(buildShapeShore('challenge'), GENERATED_SHAPE_SHORE_TIER_POOLS.challenge, 24),
+  gentle: padToMinimumWithUnique(
+    [...buildShapeShore('gentle'), ...SHAPE_SHORE_EXTRA_GATE_ITEMS.gentle],
+    GENERATED_SHAPE_SHORE_TIER_POOLS.gentle,
+    15
+  ),
+  standard: padToMinimumWithUnique(
+    [...buildShapeShore('standard'), ...SHAPE_SHORE_EXTRA_GATE_ITEMS.standard],
+    GENERATED_SHAPE_SHORE_TIER_POOLS.standard,
+    15
+  ),
+  challenge: padToMinimumWithUnique(
+    [...buildShapeShore('challenge'), ...SHAPE_SHORE_EXTRA_GATE_ITEMS.challenge],
+    GENERATED_SHAPE_SHORE_TIER_POOLS.challenge,
+    15
+  ),
 };
 
 export const DATA_DUNES_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: padToMinimumWithUnique(buildDataDunes('gentle'), GENERATED_DATA_DUNES_TIER_POOLS.gentle, 24),
-  standard: padToMinimumWithUnique(buildDataDunes('standard'), GENERATED_DATA_DUNES_TIER_POOLS.standard, 24),
-  challenge: padToMinimumWithUnique(buildDataDunes('challenge'), GENERATED_DATA_DUNES_TIER_POOLS.challenge, 24),
+  gentle: padToMinimumWithUnique(
+    [...buildDataDunes('gentle'), ...DATA_DUNES_EXTRA_GATE_ITEMS.gentle],
+    GENERATED_DATA_DUNES_TIER_POOLS.gentle,
+    15
+  ),
+  standard: padToMinimumWithUnique(
+    [...buildDataDunes('standard'), ...DATA_DUNES_EXTRA_GATE_ITEMS.standard],
+    GENERATED_DATA_DUNES_TIER_POOLS.standard,
+    15
+  ),
+  challenge: padToMinimumWithUnique(
+    [...buildDataDunes('challenge'), ...DATA_DUNES_EXTRA_GATE_ITEMS.challenge],
+    GENERATED_DATA_DUNES_TIER_POOLS.challenge,
+    15
+  ),
 };
 
 export const RATIO_REEF_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: padToMinimumWithUnique(buildRatioReef('gentle'), GENERATED_RATIO_REEF_TIER_POOLS.gentle, 24),
-  standard: padToMinimumWithUnique(buildRatioReef('standard'), GENERATED_RATIO_REEF_TIER_POOLS.standard, 24),
-  challenge: padToMinimumWithUnique(buildRatioReef('challenge'), GENERATED_RATIO_REEF_TIER_POOLS.challenge, 24),
+  gentle: padToMinimumWithUnique(
+    [...buildRatioReef('gentle'), ...RATIO_REEF_EXTRA_GATE_ITEMS.gentle],
+    GENERATED_RATIO_REEF_TIER_POOLS.gentle,
+    15
+  ),
+  standard: padToMinimumWithUnique(
+    [...buildRatioReef('standard'), ...RATIO_REEF_EXTRA_GATE_ITEMS.standard],
+    GENERATED_RATIO_REEF_TIER_POOLS.standard,
+    15
+  ),
+  challenge: padToMinimumWithUnique(
+    [...buildRatioReef('challenge'), ...RATIO_REEF_EXTRA_GATE_ITEMS.challenge],
+    GENERATED_RATIO_REEF_TIER_POOLS.challenge,
+    15
+  ),
 };
 
 export const ALGEBRA_ATOLL_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: padToMinimumWithUnique(buildAlgebraAtoll('gentle'), GENERATED_ALGEBRA_ATOLL_TIER_POOLS.gentle, 24),
-  standard: padToMinimumWithUnique(buildAlgebraAtoll('standard'), GENERATED_ALGEBRA_ATOLL_TIER_POOLS.standard, 24),
-  challenge: padToMinimumWithUnique(buildAlgebraAtoll('challenge'), GENERATED_ALGEBRA_ATOLL_TIER_POOLS.challenge, 24),
+  gentle: padToMinimumWithUnique(
+    [...buildAlgebraAtoll('gentle'), ...ALGEBRA_ATOLL_EXTRA_GATE_ITEMS.gentle],
+    GENERATED_ALGEBRA_ATOLL_TIER_POOLS.gentle,
+    15
+  ),
+  standard: padToMinimumWithUnique(
+    [...buildAlgebraAtoll('standard'), ...ALGEBRA_ATOLL_EXTRA_GATE_ITEMS.standard],
+    GENERATED_ALGEBRA_ATOLL_TIER_POOLS.standard,
+    15
+  ),
+  challenge: padToMinimumWithUnique(
+    [...buildAlgebraAtoll('challenge'), ...ALGEBRA_ATOLL_EXTRA_GATE_ITEMS.challenge],
+    GENERATED_ALGEBRA_ATOLL_TIER_POOLS.challenge,
+    15
+  ),
 };

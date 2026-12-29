@@ -1,11 +1,10 @@
 import { Check, Lock } from 'lucide-react';
 import {
-  QUEST_CHECKPOINTS,
+  getQuestCheckpointsForIsland,
   getCheckpointLabel,
   getCheckpointTag,
   isCheckpointUnlocked,
 } from '../learning/treasureQuest';
-import { getCheckpointLength } from '../learning/discoveryHarbourQuest';
 import type { IslandQuestProgress, Language, QuestCheckpointId } from '../types';
 
 interface Props {
@@ -24,19 +23,14 @@ export default function IslandQuestBar({
   onSelectCheckpoint,
 }: Props) {
   const effectiveIslandId = islandId ?? progress.islandId;
+  const checkpoints = getQuestCheckpointsForIsland(effectiveIslandId);
   return (
     <nav className="quest-trail" aria-label="Island Treasure Quest progress">
-      {QUEST_CHECKPOINTS.map((cp, idx) => {
+      {checkpoints.map((cp, idx) => {
         const done = progress.completedCheckpoints.includes(cp.id) || (cp.id === 'final-crate' && progress.crateOpened);
         const unlocked = isCheckpointUnlocked(progress, cp.id);
         const active = activeCheckpoint === cp.id;
-        const cpCount = getCheckpointLength(effectiveIslandId, cp.id);
-        const tagText =
-          cp.id === 'trail-gate'
-            ? language === 'sw'
-              ? `Taa ${cpCount}`
-              : `Light ${cpCount} lanterns`
-            : getCheckpointTag(cp, language);
+        const tagText = getCheckpointTag(cp, language);
         return (
           <div key={cp.id} className="quest-trail-node-wrap">
             <button
@@ -54,7 +48,7 @@ export default function IslandQuestBar({
                 <small>{tagText}</small>
               </span>
             </button>
-            {idx < QUEST_CHECKPOINTS.length - 1 && (
+            {idx < checkpoints.length - 1 && (
               <span className={`quest-trail-line ${done ? 'is-done' : ''}`} aria-hidden="true" />
             )}
           </div>
