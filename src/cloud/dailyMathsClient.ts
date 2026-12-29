@@ -1,20 +1,6 @@
-import { downloadData } from 'aws-amplify/storage';
-import {
-  loadLatestDailyMathsBatch,
-  saveDailyMathsBatch,
-} from '../offline/db';
+import { loadLatestDailyMathsBatch } from '../offline/db';
 import type { QuestActivityItem } from '../learning/discoveryHarbourQuest';
-import {
-  validateDailyMathsBatch,
-  type DailyMathsQuestionCandidate,
-} from '../../amplify/functions/daily-maths-generator/validator';
-
-interface StoredBatchPayload {
-  batchDate?: string;
-  islandId?: string;
-  curriculumVersion?: string;
-  questions?: DailyMathsQuestionCandidate[];
-}
+import type { DailyMathsQuestionCandidate } from '../../amplify/functions/daily-maths-generator/validator';
 
 function candidateToActivity(c: DailyMathsQuestionCandidate): QuestActivityItem {
   return {
@@ -44,49 +30,20 @@ function candidateToActivity(c: DailyMathsQuestionCandidate): QuestActivityItem 
 }
 
 /**
- * Downloads the latest validated daily maths batch from S3 (when online),
- * caches it in Dexie v8, and returns usable QuestActivityItems.
- * Falls back cleanly to the cached Dexie batch when offline or on any error.
+ * Daily Bedrock generation / S3 storage is switched off and not ported to Amplify Gen 3.
+ * Returns any previously cached validated daily maths batch from Dexie offline storage.
  */
 export async function fetchAndCacheDailyMathsBatch(
   islandId: string
 ): Promise<QuestActivityItem[]> {
-  if (typeof navigator !== 'undefined' && navigator.onLine) {
-    try {
-      const download = downloadData({ path: 'lesson-packages/maths/daily/latest.json' });
-      const { body } = await download.result;
-      const text = await body.text();
-      const parsed = JSON.parse(text) as StoredBatchPayload;
-      if (
-        parsed.curriculumVersion === 'kicd-2021-draft' &&
-        Array.isArray(parsed.questions)
-      ) {
-        const validated = validateDailyMathsBatch(parsed.questions);
-        if (validated.published.length > 0) {
-          const batchDate = parsed.batchDate ?? new Date().toISOString().slice(0, 10);
-          await saveDailyMathsBatch({
-            batchDate,
-            curriculumVersion: 'kicd-2021-draft',
-            islandId: parsed.islandId ?? islandId,
-            questionsJson: JSON.stringify(validated.published),
-            downloadedAt: new Date().toISOString(),
-          });
-          return validated.published
-            .filter(q => q.islandId === islandId)
-            .map(candidateToActivity);
-        }
-      }
-    } catch {
-      // Offline, unauthenticated, or bucket not yet populated — fall back to local cache
-    }
-  }
-
   try {
     const cached = await loadLatestDailyMathsBatch(islandId);
-    if (!cached) return [];
+    if (!cached?.questionsJson) return [];
     const parsed = JSON.parse(cached.questionsJson) as DailyMathsQuestionCandidate[];
     if (!Array.isArray(parsed)) return [];
-    return parsed.map(candidateToActivity);
+    return parsed
+      .filter(q => q.islandId === islandId)
+      .map(candidateToActivity);
   } catch {
     return [];
   }

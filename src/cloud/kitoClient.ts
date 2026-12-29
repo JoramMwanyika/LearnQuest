@@ -1,21 +1,11 @@
-import { generateClient } from 'aws-amplify/data';
-import { getCurrentUser } from 'aws-amplify/auth';
-import type { Schema } from '../../amplify/data/resource';
 import type { KitoMessage, KitoTutorContext } from '../ai/kitoConversation';
-
-let dataClient: ReturnType<typeof generateClient<Schema>> | null = null;
-
-function getClient() {
-  if (!dataClient) {
-    dataClient = generateClient<Schema>();
-  }
-  return dataClient;
-}
+import { getGen3Session, isGen3Configured } from './gen3Client';
 
 /**
- * Calls the Amplify Gen 2 `askKitoTutor` AppSync query backed by Amazon Bedrock (Claude).
- * Returns null if the user is offline, not signed in, or the backend hasn't been deployed yet,
- * so the caller can fall back seamlessly to the local brain.
+ * Calls the Amplify Gen 3 `/api/kito` Hono server route backed by Amazon Bedrock.
+ * Requires a signed-in Gen 3 session (sends Authorization: Bearer <access_token>).
+ * Returns null cleanly when offline, signed out, unconfigured, or on any error
+ * so Kito falls back seamlessly to the local offline brain/hints.
  */
 export async function askKitoBedrock(params: {
   userText: string;
@@ -29,57 +19,64 @@ export async function askKitoBedrock(params: {
   }
   if (params.signal?.aborted) return { reply: null };
 
-  try {
-    await getCurrentUser();
-  } catch {
+  if (!isGen3Configured()) {
+    return { reply: null, reason: 'error' };
+  }
+
+  const { user, accessToken } = await getGen3Session();
+  if (!user || !accessToken) {
     console.info('[Kito] Not signed in to LearnQuest Cloud — using local fallback.');
     return { reply: null, reason: 'not-signed-in' };
   }
 
   try {
-    const client = getClient();
     const { context, history, userText, wasInterrupted } = params;
-    const response = await client.queries.askKitoTutor({
-      userMessage: userText,
-      language: context.language,
-      grade: context.grade,
-      subjectName: context.subjectName,
-      islandName: context.island.name,
-      lessonTitle: context.island.lessonTitle,
-      questionText: context.activeQuestion?.questionText,
-      wasInterrupted,
-      messagesJson: JSON.stringify(
-        history.slice(-12).map(m => ({
-          role: m.role === 'kito' ? 'assistant' : 'user',
-          content: m.text,
-          interrupted: m.interrupted ?? false,
-        }))
-      ),
+    const response = await fetch('/api/kito', {
+      method: 'POST',
+      signal: params.signal,
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        userMessage: userText,
+        language: context.language,
+        grade: context.grade,
+        subjectName: context.subjectName,
+        islandName: context.island.name,
+        lessonTitle: context.island.lessonTitle,
+        questionText: context.activeQuestion?.questionText,
+        wasInterrupted,
+        messagesJson: JSON.stringify(
+          history.slice(-12).map(m => ({
+            role: m.role === 'kito' ? 'assistant' : 'user',
+            content: m.text,
+            interrupted: m.interrupted ?? false,
+          }))
+        ),
+      }),
     });
 
     if (params.signal?.aborted) return { reply: null };
 
-    if (response?.errors?.length) {
-      console.warn('[Kito] AppSync askKitoTutor errors:', response.errors);
-      return { reply: null, reason: 'error' };
+    if (!response.ok) {
+      console.warn('[Kito] /api/kito returned status:', response.status);
+      return { reply: null, reason: response.status === 401 ? 'not-signed-in' : 'error' };
     }
 
-    if (!response?.data) {
-      return { reply: null, reason: 'error' };
-    }
+    const raw = (await response.json()) as {
+      reply?: string;
+      source?: string;
+      error?: string;
+    };
 
-    const raw =
-      typeof response.data === 'string'
-        ? (JSON.parse(response.data) as { ok?: boolean; reply?: string; error?: string; message?: string })
-        : (response.data as { ok?: boolean; reply?: string; error?: string; message?: string });
-
-    if (raw?.ok && typeof raw.reply === 'string' && raw.reply.trim()) {
+    if (typeof raw?.reply === 'string' && raw.reply.trim()) {
       return { reply: raw.reply.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim() };
     }
-    console.warn('[Kito] Bedrock returned non-ok response:', raw);
     return { reply: null, reason: 'error' };
   } catch (err) {
-    console.warn('[Kito] askKitoTutor call failed:', err);
+    if (params.signal?.aborted) return { reply: null };
+    console.warn('[Kito] /api/kito call failed:', err);
     return { reply: null, reason: 'error' };
   }
 }

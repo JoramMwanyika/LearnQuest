@@ -1,63 +1,65 @@
-import { generateClient } from 'aws-amplify/data';
-import { fetchUserAttributes, getCurrentUser } from 'aws-amplify/auth';
-import type { Schema } from '../../amplify/data/resource';
 import {
   db,
   getLocalStats,
   loadInventory,
   loadUserProfile,
-  saveAdaptiveProfile,
   saveInventory,
   saveIslandQuestProgress,
   saveUserProfile,
 } from '../offline/db';
-import { createDefaultAdaptiveProfile } from '../learning/adaptive';
 import type { Language, LocalUserProfile, SubjectId } from '../types';
+import { getGen3Client, getGen3Session } from './gen3Client';
 
-let dataClient: ReturnType<typeof generateClient<Schema>> | null = null;
-
-function getClient() {
-  if (!dataClient) {
-    dataClient = generateClient<Schema>();
-  }
-  return dataClient;
-}
-
-export async function syncUserProfileWithCloud(preferRemote = false): Promise<LocalUserProfile | null> {
+/**
+ * Syncs the learner's profile with the Amplify Gen 3 Postgres `student_profiles` table
+ * (protected by RLS via `(select auth.uid()) = owner_id`).
+ * Dexie stays the offline source of truth on the device.
+ */
+export async function syncUserProfileWithCloud(
+  preferRemote = false
+): Promise<LocalUserProfile | null> {
   const local = await loadUserProfile();
-  if (!navigator.onLine) return local;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return local;
 
-  try {
-    await getCurrentUser();
-  } catch {
-    return local;
-  }
+  const client = getGen3Client();
+  if (!client) return local;
 
-  const client = getClient();
-  let authEmail: string | undefined;
-  try {
-    const attrs = await fetchUserAttributes();
-    authEmail = attrs.email;
-  } catch {
-    // Attributes optional
-  }
+  const { user } = await getGen3Session();
+  if (!user) return local;
+
+  const authEmail = user.email;
 
   try {
     const stats = await getLocalStats();
-    const listRes = await client.models.StudentProfile.list();
-    const remote = listRes.data?.[0];
+    const { data: remoteRows, error } = await client
+      .from('student_profiles')
+      .select('owner_id, display_name, grade, preferred_language, total_xp')
+      .limit(1);
 
-    // On a fresh sign-in (preferRemote), never overwrite the cloud profile with local defaults.
+    if (error) {
+      console.warn('[Sync] student_profiles read failed:', error.code, error.message);
+      return local;
+    }
+
+    const remote = remoteRows?.[0] as
+      | {
+          display_name: string;
+          grade: number;
+          preferred_language: string;
+          total_xp: number;
+        }
+      | undefined;
+
+    // On fresh sign-in, never overwrite the cloud profile with local defaults.
     if (remote && (preferRemote || !local)) {
-      const restored = await saveUserProfile({
-        displayName: remote.displayName,
+      return saveUserProfile({
+        displayName: remote.display_name,
         email: authEmail,
         cloudLinked: true,
         grade: remote.grade,
-        preferredLanguage: (remote.preferredLanguage === 'sw' ? 'sw' : 'en') as Language,
+        preferredLanguage: (remote.preferred_language === 'sw' ? 'sw' : 'en') as Language,
         avatar: local?.avatar || '🧑🏽‍🎓',
       });
-      return restored;
     }
 
     if (local) {
@@ -67,39 +69,25 @@ export async function syncUserProfileWithCloud(preferRemote = false): Promise<Lo
         cloudLinked: true,
       });
 
-      if (remote) {
-        await client.models.StudentProfile.update({
-          id: remote.id,
-          displayName: merged.displayName,
+      const { error: upsertErr } = await client.from('student_profiles').upsert(
+        {
+          owner_id: user.id,
+          display_name: merged.displayName,
           grade: merged.grade,
-          preferredLanguage: merged.preferredLanguage,
-          totalXp: Math.max(remote.totalXp ?? 0, stats.xp),
-        });
-      } else {
-        await client.models.StudentProfile.create({
-          displayName: merged.displayName,
-          grade: merged.grade,
-          preferredLanguage: merged.preferredLanguage,
-          totalXp: stats.xp,
-        });
+          preferred_language: merged.preferredLanguage,
+          total_xp: Math.max(remote?.total_xp ?? 0, stats.xp),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'owner_id' }
+      );
+      if (upsertErr) {
+        console.warn('[Sync] student_profiles upsert failed:', upsertErr.code, upsertErr.message);
       }
       return merged;
     }
 
-    if (remote) {
-      const restored = await saveUserProfile({
-        displayName: remote.displayName,
-        email: authEmail,
-        cloudLinked: true,
-        grade: remote.grade,
-        preferredLanguage: (remote.preferredLanguage === 'sw' ? 'sw' : 'en') as Language,
-        avatar: '🧑🏽‍🎓',
-      });
-      return restored;
-    }
-
     if (authEmail) {
-      const fallbackName = authEmail.split('@')[0] || 'Explorer';
+      const fallbackName = user.name || authEmail.split('@')[0] || 'Explorer';
       const created = await saveUserProfile({
         displayName: fallbackName,
         email: authEmail,
@@ -108,278 +96,238 @@ export async function syncUserProfileWithCloud(preferRemote = false): Promise<Lo
         preferredLanguage: 'en',
         avatar: '🧑🏽‍🎓',
       });
-      await client.models.StudentProfile.create({
-        displayName: created.displayName,
-        grade: created.grade,
-        preferredLanguage: created.preferredLanguage,
-        totalXp: stats.xp,
-      });
+      await client.from('student_profiles').upsert(
+        {
+          owner_id: user.id,
+          display_name: created.displayName,
+          grade: created.grade,
+          preferred_language: created.preferredLanguage,
+          total_xp: stats.xp,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'owner_id' }
+      );
       return created;
     }
   } catch {
-    // Keep local profile intact if cloud profile sync fails
+    // Keep local Dexie profile intact if sync fails
   }
 
   return local;
 }
 
-export async function syncPendingProgress(): Promise<{
+/**
+ * Syncs offline progress events, player inventory, island progress, and mastery
+ * with the Amplify Gen 3 Postgres tables (idempotent upserts keyed by owner_id + natural key).
+ */
+export async function syncPendingProgress(
+  options?: { preferRemoteProfile?: boolean }
+): Promise<{
   synced: number;
-  restored: number;
-  serverValidated: number;
-  profile: LocalUserProfile | null;
+  syncedCount: number;
   message: string;
+  status: 'ok' | 'offline' | 'unauthenticated' | 'error';
+  profile?: LocalUserProfile | null;
 }> {
-  if (!navigator.onLine) {
-    return {
-      synced: 0,
-      restored: 0,
-      serverValidated: 0,
-      profile: await loadUserProfile(),
-      message: 'Device is offline. Local progress is safe.',
-    };
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { synced: 0, syncedCount: 0, message: 'Offline — progress saved locally.', status: 'offline' };
+  }
+
+  const client = getGen3Client();
+  if (!client) {
+    return { synced: 0, syncedCount: 0, message: 'Local mode — progress saved on this device.', status: 'offline' };
+  }
+
+  const { user } = await getGen3Session();
+  if (!user) {
+    return { synced: 0, syncedCount: 0, message: 'Sign in to sync progress with the cloud.', status: 'unauthenticated' };
   }
 
   try {
-    await getCurrentUser();
-  } catch {
-    return {
-      synced: 0,
-      restored: 0,
-      serverValidated: 0,
-      profile: await loadUserProfile(),
-      message: 'Sign in with LearnQuest Cloud to synchronise rewards and progress to AWS.',
-    };
-  }
+    const profile = await syncUserProfileWithCloud(Boolean(options?.preferRemoteProfile));
+    const localStats = await getLocalStats();
+    const localInv = await loadInventory();
 
-  const client = getClient();
-  let synced = 0;
-  let restored = 0;
-  let serverValidated = 0;
+    // 1. Player stats & equipped gear (single row per owner_id)
+    const { data: remotePlayers } = await client
+      .from('players')
+      .select('xp, level, gems, stars, equipped_weapon_id, equipped_shield_id, shield_level')
+      .limit(1);
+    const rp = remotePlayers?.[0] as
+      | {
+          xp: number;
+          level: number;
+          gems: number;
+          stars: number;
+          equipped_weapon_id: string;
+          equipped_shield_id: string;
+          shield_level: number;
+        }
+      | undefined;
 
-  // 0. Sync StudentProfile and restore if signing in on a new device (prefer remote when local is absent)
-  const syncedProfile = await syncUserProfileWithCloud(true);
-
-  // 0b. Restore Player inventory (gems, stars, equipped gear) from cloud so rewards follow the learner across devices
-  try {
-    const remotePlayers = await client.models.Player.list();
-    const remotePlayer = remotePlayers.data?.[0];
-    if (remotePlayer) {
-      const localInv = await loadInventory();
+    if (rp && (rp.gems > localInv.gems || rp.shield_level > localInv.shieldLevel)) {
       await saveInventory({
         ...localInv,
-        gems: Math.max(localInv.gems, remotePlayer.gems ?? 0),
-        stars: Math.max(localInv.stars, remotePlayer.stars ?? 0),
-        equippedWeaponId: remotePlayer.equippedWeaponId ?? localInv.equippedWeaponId,
-        equippedShieldId: remotePlayer.equippedShieldId ?? localInv.equippedShieldId,
-        shieldLevel: Math.max(localInv.shieldLevel, remotePlayer.shieldLevel ?? 1),
-      });
-      restored += 1;
-    }
-  } catch {
-    // Keep local inventory intact
-  }
-
-  // 0c. Restore IslandProgress & StudentMastery -> adaptive tier across devices
-  try {
-    const remoteIslands = await client.models.IslandProgress.list();
-    for (const isl of remoteIslands.data ?? []) {
-      if (!isl.bossDefeated && !isl.completedAt) continue;
-      await saveIslandQuestProgress({
-        islandId: isl.islandId,
-        subjectId: isl.subjectId as SubjectId,
-        completedCheckpoints: ['trail-gate', 'puzzle-ruins', 'guardian-bridge', 'final-crate'],
-        currentCheckpoint: 'final-crate',
-        crateOpened: Boolean(isl.bossDefeated || isl.completedAt),
-        effortPoints: 0,
-        retriesCount: 0,
-        updatedAt: isl.completedAt ?? new Date().toISOString(),
-      });
-      restored += 1;
-    }
-  } catch {
-    // Preserve local quest progress
-  }
-
-  try {
-    const remoteMastery = await client.models.StudentMastery.list();
-    for (const m of remoteMastery.data ?? []) {
-      const subId = m.subjectId as SubjectId;
-      const base = createDefaultAdaptiveProfile(subId);
-      const tier = (m.highestDifficulty ?? 2) >= 4
-        ? 'challenge'
-        : (m.highestDifficulty ?? 2) <= 1
-          ? 'gentle'
-          : 'standard';
-      await saveAdaptiveProfile({
-        ...base,
-        tier,
-        abilityScore: Math.max(base.abilityScore, m.masteryScore ?? 50),
-        updatedAt: m.lastPracticedAt ?? base.updatedAt,
+        gems: Math.max(localInv.gems, rp.gems ?? 0),
+        stars: Math.max(localInv.stars, rp.stars ?? 0),
+        equippedWeaponId: rp.equipped_weapon_id || localInv.equippedWeaponId,
+        equippedShieldId: rp.equipped_shield_id || localInv.equippedShieldId,
+        shieldLevel: Math.max(localInv.shieldLevel, rp.shield_level ?? 1),
       });
     }
-  } catch {
-    // Keep local adaptive profile
-  }
 
-  // 1. Push local ProgressEvents
-  const pendingProgress = await db.progress.filter(e => !e.synced).toArray();
-  for (const event of pendingProgress) {
-    try {
-      const existing = await client.models.ProgressEvent.list({
-        filter: { eventId: { eq: event.eventId } },
-      });
-      if (existing.data.length > 0) {
-        await db.progress.update(event.eventId, { synced: true });
-        continue;
+    const computedLevel = Math.max(1, Math.floor(localStats.xp / 100) + 1);
+    await client.from('players').upsert(
+      {
+        owner_id: user.id,
+        display_name: profile?.displayName ?? user.name ?? 'Explorer',
+        grade: profile?.grade ?? 7,
+        xp: Math.max(localStats.xp, rp?.xp ?? 0),
+        level: Math.max(computedLevel, rp?.level ?? 1),
+        gems: Math.max(localInv.gems, rp?.gems ?? 0),
+        stars: Math.max(localInv.stars, rp?.stars ?? 0),
+        equipped_weapon_id: localInv.equippedWeaponId,
+        equipped_shield_id: localInv.equippedShieldId,
+        shield_level: localInv.shieldLevel,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'owner_id' }
+    );
+
+    // 2. Push unsynced local progress events (idempotent via unique owner_id + event_id)
+    const pending = await db.progress.filter(item => !item.synced).toArray();
+    let syncedCount = 0;
+
+    for (const item of pending) {
+      const { error } = await client.from('progress_events').upsert(
+        {
+          owner_id: user.id,
+          event_id: item.eventId,
+          subject_id: item.subjectId,
+          island_id: item.islandId,
+          lesson_id: item.lessonId ?? null,
+          xp_earned: item.xpEarned,
+          score: item.score ?? null,
+          completed_at: item.completedAt,
+        },
+        { onConflict: 'owner_id,event_id' }
+      );
+      if (!error) {
+        await db.progress.update(item.eventId, { synced: true });
+        syncedCount += 1;
       }
-      const res = await client.models.ProgressEvent.create({
-        eventId: event.eventId,
-        subjectId: event.subjectId,
-        islandId: event.islandId,
-        lessonId: event.lessonId,
-        xpEarned: event.xpEarned,
-        score: event.score,
-        completedAt: event.completedAt,
-      });
-      if (!res.errors?.length) {
-        await db.progress.update(event.eventId, { synced: true });
-        synced += 1;
-      }
-    } catch {
-      // Keep locally for retry
     }
-  }
 
-  // 1b. Pull remote ProgressEvents so signing in on a new device restores progress
-  try {
-    const remoteProgress = await client.models.ProgressEvent.list();
-    for (const item of remoteProgress.data ?? []) {
-      const existing = await db.progress.get(item.eventId);
-      if (!existing) {
+    // 3. Pull remote progress events into Dexie for multi-device sync
+    const { data: remoteProgress } = await client
+      .from('progress_events')
+      .select('event_id, subject_id, island_id, lesson_id, xp_earned, score, completed_at');
+
+    for (const ev of (remoteProgress ?? []) as Array<{
+      event_id: string;
+      subject_id: string;
+      island_id: string;
+      lesson_id: string | null;
+      xp_earned: number;
+      score: number | null;
+      completed_at: string;
+    }>) {
+      const exists = await db.progress.get(ev.event_id);
+      if (!exists) {
         await db.progress.put({
-          eventId: item.eventId,
-          subjectId: item.subjectId,
-          islandId: item.islandId,
-          lessonId: item.lessonId ?? item.islandId,
-          xpEarned: item.xpEarned,
-          score: item.score ?? 100,
-          completedAt: item.completedAt,
+          eventId: ev.event_id,
+          subjectId: ev.subject_id as SubjectId,
+          islandId: ev.island_id,
+          lessonId: ev.lesson_id ?? ev.island_id,
+          xpEarned: ev.xp_earned,
+          score: ev.score ?? 100,
+          completedAt: ev.completed_at,
           synced: true,
         });
-        restored += 1;
       }
     }
-  } catch {
-    // Ignore pull failures and preserve local state
-  }
 
-  // 2. Sync BattleSessions & trigger authoritative Lambda reward validation
-  const pendingSessions = await db.battleSessions.filter(s => !s.synced).toArray();
-  for (const row of pendingSessions) {
-    try {
-      const s = row.summary;
-      const correctCount = s.attempts.filter(a => a.correct).length;
-      const rewardRes = await client.mutations.processCombatReward({
-        transactionId: `tx-${s.sessionId}`,
-        sessionId: s.sessionId,
-        subjectId: s.subjectId,
-        islandId: s.islandId,
-        isBoss: s.isBoss,
-        grade: 7,
-        correctCount,
-        totalQuestions: Math.max(1, s.attempts.length),
-        maxCombo: s.maxCombo,
-      });
-
-      let validatedXp = s.xpEarned;
-      let validatedGems = s.gemsEarned;
-      if (typeof rewardRes.data === 'string') {
-        try {
-          const parsed = JSON.parse(rewardRes.data) as { xpGranted?: number; gemsGranted?: number };
-          if (typeof parsed.xpGranted === 'number') validatedXp = parsed.xpGranted;
-          if (typeof parsed.gemsGranted === 'number') validatedGems = parsed.gemsGranted;
-        } catch {
-          // ignore parse errors
-        }
+    // 4. Push & restore island_progress (unique owner_id + island_id)
+    const localQuests = await db.questProgress.toArray();
+    for (const q of localQuests) {
+      if (q.crateOpened || q.completedCheckpoints.length > 0) {
+        await client.from('island_progress').upsert(
+          {
+            owner_id: user.id,
+            island_id: q.islandId,
+            subject_id: q.subjectId,
+            stars_earned: Math.max(0, Math.min(3, q.completedCheckpoints.length)),
+            boss_defeated: Boolean(q.crateOpened),
+            completed_at: q.crateOpened ? q.updatedAt : null,
+          },
+          { onConflict: 'owner_id,island_id' }
+        );
       }
+    }
 
-      const createSession = await client.models.BattleSession.create({
-        sessionId: s.sessionId,
-        subjectId: s.subjectId,
-        islandId: s.islandId,
-        opponentId: s.enemyName,
-        isBoss: s.isBoss,
-        victory: s.victory,
-        damageDealt: s.damageDealt,
-        maxCombo: s.maxCombo,
-        xpEarned: validatedXp,
-        gemsEarned: validatedGems,
-        completedAt: s.completedAt,
-      });
-      if (!createSession.errors?.length) {
-        await db.battleSessions.update(s.sessionId, { synced: true, serverValidated: true });
-        synced += 1;
-        serverValidated += 1;
+    const { data: remoteIslands } = await client
+      .from('island_progress')
+      .select('island_id, subject_id, stars_earned, boss_defeated, completed_at');
+
+    for (const ri of (remoteIslands ?? []) as Array<{
+      island_id: string;
+      subject_id: string;
+      stars_earned: number;
+      boss_defeated: boolean;
+      completed_at: string | null;
+    }>) {
+      const localQ = await db.questProgress.get(ri.island_id);
+      if (!localQ && ri.boss_defeated) {
+        await saveIslandQuestProgress({
+          islandId: ri.island_id,
+          subjectId: ri.subject_id as SubjectId,
+          completedCheckpoints: ['trail-gate', 'puzzle-ruins', 'guardian-bridge', 'final-crate'],
+          currentCheckpoint: 'final-crate',
+          checkpointStep: 0,
+          checkpointCorrect: 0,
+          guardianShieldBroken: true,
+          guardianCombo: 0,
+          crateMissedTopics: [],
+          crateTransactionId: `crate-${ri.subject_id}-${ri.island_id}`,
+          crateOpened: true,
+          effortPoints: 0,
+          retriesCount: 0,
+          updatedAt: ri.completed_at ?? new Date().toISOString(),
+        });
       }
-    } catch {
-      // Retain offline
     }
-  }
 
-  // 3. Sync BattleEvents & StudentMastery
-  const pendingEvents = await db.battleEvents.filter(e => !e.synced).toArray();
-  for (const ev of pendingEvents) {
-    try {
-      const res = await client.models.BattleEvent.create({
-        eventId: ev.eventId,
-        sessionId: ev.sessionId,
-        questionId: ev.questionId,
-        objectiveId: ev.objectiveId,
-        difficulty: ev.difficulty,
-        attempts: ev.attempts,
-        correct: ev.correct,
-        hintUsed: ev.hintUsed,
-        timeSpentMs: ev.timeSpentMs,
-        createdAt: ev.createdAt,
-      });
-      if (!res.errors?.length) {
-        await db.battleEvents.update(ev.eventId, { synced: true });
-      }
-    } catch {
-      // retry next online sync
+    // 5. Upsert local mastery records (unique owner_id + objective_id — NO duplicate rows!)
+    const masteryRows = await db.mastery.toArray();
+    for (const m of masteryRows) {
+      await client.from('student_mastery').upsert(
+        {
+          owner_id: user.id,
+          objective_id: m.objectiveId,
+          subject_id: m.subjectId,
+          island_id: m.islandId,
+          topic: m.topic,
+          mastery_score: m.masteryScore,
+          highest_difficulty: m.highestDifficulty,
+          hints_used: m.hintsUsed,
+          misconceptions: m.misconceptions ?? [],
+          status: m.status,
+          boss_defeated: Boolean(m.bossDefeated),
+          last_practiced_at: m.lastPracticedAt,
+        },
+        { onConflict: 'owner_id,objective_id' }
+      );
     }
-  }
 
-  const masteryList = await db.mastery.toArray();
-  for (const rec of masteryList) {
-    try {
-      await client.models.StudentMastery.create({
-        objectiveId: rec.objectiveId,
-        subjectId: rec.subjectId,
-        islandId: rec.islandId,
-        topic: rec.topic,
-        masteryScore: rec.masteryScore,
-        highestDifficulty: rec.highestDifficulty,
-        hintsUsed: rec.hintsUsed,
-        misconceptions: rec.misconceptions,
-        status: rec.status,
-        bossDefeated: rec.bossDefeated,
-        lastPracticedAt: rec.lastPracticedAt,
-      });
-    } catch {
-      // retry next sync
-    }
+    return {
+      synced: syncedCount,
+      syncedCount,
+      message: syncedCount > 0 ? `Synced ${syncedCount} item(s) to cloud.` : 'Progress is up to date.',
+      status: 'ok',
+      profile,
+    };
+  } catch (err) {
+    console.warn('[Sync] Gen 3 sync error:', err);
+    return { synced: 0, syncedCount: 0, message: 'Cloud sync paused — progress stays safe locally.', status: 'error' };
   }
-
-  return {
-    synced,
-    restored,
-    serverValidated,
-    profile: syncedProfile,
-    message:
-      synced > 0 || restored > 0
-        ? `Synced ${synced} item(s) and restored ${restored} cloud record(s).`
-        : 'All local progress is already synchronised.',
-  };
 }

@@ -4,9 +4,7 @@ import {
   ChevronDown, ChevronRight, Cloud, Gem, Globe, Hand, HelpCircle, Languages, Lock, Map,
   Maximize, Minimize, Mic, Music2, Plus, RotateCcw, Settings, Smartphone, Sparkles, Sprout, Star, Trophy, User, Volume2, VolumeX, Wifi, X
 } from 'lucide-react';
-import { Authenticator } from '@aws-amplify/ui-react';
-import { getCurrentUser } from 'aws-amplify/auth';
-import { Hub } from 'aws-amplify/utils';
+import { getGen3Client, getGen3Session } from './cloud/gen3Client';
 import { LESSON_TITLE_SW, isIslandAvailable, isSubjectAvailable, labels } from './content';
 import { expandedIslandSets, expandedSubjects as subjects, localLessons } from './curriculum';
 import { getOfflineHint, getQuestionTutorHint } from './ai/tutor';
@@ -92,7 +90,7 @@ import islandMaths from './assets/island-maths.jpg';
 import islandEnglish from './assets/island-english.jpg';
 import islandKiswahili from './assets/island-kiswahili.jpg';
 import islandSocial from './assets/island-social.jpg';
-import '@aws-amplify/ui-react/styles.css';
+
 
 type Screen = 'welcome' | 'subjects' | 'map';
 const initialStats = { xp: 0, completed: 0, pending: 0, bySubject: {} as Record<string, string[]> };
@@ -335,13 +333,8 @@ export default function App() {
       setAdaptiveProfile(sciProfile);
       setAdaptivePlanProfile(sciProfile);
 
-      let signedIn = false;
-      try {
-        await getCurrentUser();
-        signedIn = true;
-      } catch {
-        signedIn = false;
-      }
+      const { user } = await getGen3Session();
+      const signedIn = Boolean(user);
       setIsCloudSignedIn(signedIn);
 
       if (loadedProfile) {
@@ -365,16 +358,10 @@ export default function App() {
     })();
   }, []);
 
+  // Refresh Gen 3 cloud session state whenever registration or cloud modals close
   useEffect(() => {
-    const cancel = Hub.listen('auth', ({ payload }) => {
-      if (payload.event === 'signedIn') {
-        setIsCloudSignedIn(true);
-      } else if (payload.event === 'signedOut') {
-        setIsCloudSignedIn(false);
-      }
-    });
-    return () => cancel();
-  }, []);
+    void getGen3Session().then(({ user }) => setIsCloudSignedIn(Boolean(user)));
+  }, [showCloudAuth, showRegistration]);
 
   useEffect(() => {
     const audio = new Audio(themeSong);
@@ -2708,37 +2695,48 @@ export default function App() {
             <h2>Save your journey</h2>
             <p>Your learning progress is stored on this device first. Sign in to connect your profile and synchronise progress with AWS.</p>
             {cloudMessage && <div className="feedback">{cloudMessage}</div>}
-            <Authenticator>
-              {({ user, signOut }) => (
-                <div className="signed-in">
-                  <p>Signed in as <b>{user?.signInDetails?.loginId ?? user?.username}</b></p>
-                  <button className="primary-button" onClick={async () => { await syncNow(); }}>Synchronise progress</button>
-                  <button
-                    className="secondary-button"
-                    onClick={async () => {
-                      if (stats.pending > 0) {
-                        const proceed = window.confirm(
-                          `You have ${stats.pending} unsynced item(s). Signing out clears this device's learner data so the next learner on this phone does not inherit or upload your progress. Continue?`
-                        );
-                        if (!proceed) return;
-                      }
-                      signOut?.();
-                      await resetLocalProgress();
-                      setStats(initialStats);
-                      setInventory(DEFAULT_INVENTORY);
-                      setMasteryRecords([]);
-                      setQuestProgressMap({});
-                      setCompletedIds([]);
-                      setUserProfile(null);
-                      setShowRegistration(true);
-                      setCloudMessage('Signed out and cleared local learner data for device privacy.');
-                    }}
-                  >
-                    Sign out
-                  </button>
-                </div>
-              )}
-            </Authenticator>
+            {isCloudSignedIn ? (
+              <div className="signed-in">
+                <p>Signed in as <b>{userProfile?.email ?? playerName}</b></p>
+                <button className="primary-button" onClick={async () => { await syncNow(); }}>Synchronise progress</button>
+                <button
+                  className="secondary-button"
+                  onClick={async () => {
+                    if (stats.pending > 0) {
+                      const proceed = window.confirm(
+                        `You have ${stats.pending} unsynced item(s). Signing out clears this device's learner data so the next learner on this phone does not inherit or upload your progress. Continue?`
+                      );
+                      if (!proceed) return;
+                    }
+                    await getGen3Client()?.auth.signOut();
+                    await resetLocalProgress();
+                    setStats(initialStats);
+                    setInventory(DEFAULT_INVENTORY);
+                    setMasteryRecords([]);
+                    setQuestProgressMap({});
+                    setCompletedIds([]);
+                    setUserProfile(null);
+                    setIsCloudSignedIn(false);
+                    setShowRegistration(true);
+                    setCloudMessage('Signed out and cleared local learner data for device privacy.');
+                  }}
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <div className="signed-in">
+                <button
+                  className="primary-button"
+                  onClick={() => {
+                    setShowCloudAuth(false);
+                    setShowRegistration(true);
+                  }}
+                >
+                  Sign in or create account
+                </button>
+              </div>
+            )}
             <small className="privacy-note">For this starter, student progress remains available locally even when cloud sign-in is not used.</small>
           </section>
         </div>
