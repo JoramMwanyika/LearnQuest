@@ -209,4 +209,73 @@ describe('Gate structure selection rules', () => {
       }
     }
   });
+
+  it('Number Dock meets all gate minimums, 7-topic ladder (>=4/topic/tier), missing-number (>=4/tier), and 5-quest structure', () => {
+    const pools = getTierPoolsForIsland('maths', 'number-dock')!;
+    const requiredTopics = [
+      'Place Value',
+      'Words and Figures',
+      'Rounding',
+      'Factors and Primes',
+      'Divisibility',
+      'Order of Operations',
+      'Sequences and LCM',
+      'Missing-Number Sequence',
+    ];
+    for (const tier of ['gentle', 'standard', 'challenge'] as const) {
+      const items = pools[tier];
+      expect(items.filter(i => i.checkpointId === 'trail-gate' && i.kind === 'mcq').length, `${tier} tg mcq`).toBeGreaterThanOrEqual(9);
+      expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'order').length, `${tier} pr order`).toBeGreaterThanOrEqual(3);
+      expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'match').length, `${tier} pr match`).toBeGreaterThanOrEqual(3);
+      expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'short-problem').length, `${tier} pr short`).toBeGreaterThanOrEqual(3);
+      expect(items.filter(i => i.checkpointId === 'guardian-bridge' && i.kind === 'mcq').length, `${tier} gb mcq`).toBeGreaterThanOrEqual(6);
+      expect(items.filter(i => i.checkpointId === 'guardian-bridge' && i.kind === 'short-problem').length, `${tier} gb short`).toBeGreaterThanOrEqual(3);
+      const crate = items.filter(i => i.checkpointId === 'final-crate');
+      expect(crate.length, `${tier} fc total`).toBeGreaterThanOrEqual(15);
+      expect(crate.filter(i => i.kind === 'mcq').length, `${tier} fc mcq`).toBeGreaterThanOrEqual(11);
+
+      for (const topic of requiredTopics) {
+        const count = new Set(items.filter(i => i.topic === topic).map(i => i.prompt)).size;
+        expect(count, `${tier} topic "${topic}" needs >=4 unique items`).toBeGreaterThanOrEqual(4);
+      }
+
+      const tgIds = new Set(items.filter(i => i.checkpointId === 'trail-gate').map(i => i.id));
+      const prIds = new Set(items.filter(i => i.checkpointId === 'puzzle-ruins').map(i => i.id));
+      const gbIds = new Set(items.filter(i => i.checkpointId === 'guardian-bridge').map(i => i.id));
+      const fcIds = new Set(crate.map(i => i.id));
+
+      const seen = new Set<string>();
+      for (let run = 0; run < 5; run += 1) {
+        const pack = buildQuestPackFromPool('maths', 'number-dock', [], {
+          targetTier: tier,
+          targetDifficulty: tier === 'gentle' ? 1 : tier === 'challenge' ? 4 : 2,
+          reviewObjectiveIds: [],
+          shuffleSeed: run,
+          seenQuestionIds: seen,
+        })!;
+        expect(pack.checkpoints['trail-gate'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'mcq']);
+        expect(pack.checkpoints['puzzle-ruins'].map(q => q.kind)).toEqual(['order', 'match', 'short-problem']);
+        expect(pack.checkpoints['guardian-bridge'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'short-problem']);
+        expect(pack.checkpoints['final-crate']).toHaveLength(5);
+        expect(pack.checkpoints['final-crate'].filter(q => q.kind !== 'mcq').length).toBeLessThanOrEqual(2);
+        // At most one item per topic inside one Treasure Crate
+        const crateTopics = pack.checkpoints['final-crate'].map(q => q.topic);
+        expect(new Set(crateTopics).size, `${tier} run ${run} crate topic diversity`).toBe(crateTopics.length);
+
+        for (const q of pack.checkpoints['trail-gate']) expect(tgIds.has(q.id)).toBe(true);
+        for (const q of pack.checkpoints['puzzle-ruins']) expect(prIds.has(q.id)).toBe(true);
+        for (const q of pack.checkpoints['guardian-bridge']) expect(gbIds.has(q.id)).toBe(true);
+        for (const q of pack.checkpoints['final-crate']) expect(fcIds.has(q.id)).toBe(true);
+
+        for (const q of [
+          ...pack.checkpoints['trail-gate'],
+          ...pack.checkpoints['puzzle-ruins'],
+          ...pack.checkpoints['guardian-bridge'],
+          ...pack.checkpoints['final-crate'],
+        ]) {
+          seen.add(q.id);
+        }
+      }
+    }
+  });
 });

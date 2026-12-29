@@ -226,8 +226,10 @@ describe('Number Dock Tier-Distinct Question Selection', () => {
         expect(item.hintSw.length).toBeGreaterThan(3);
         expect(item.explanation.length).toBeGreaterThan(3);
         expect(item.explanationSw.length).toBeGreaterThan(3);
-        expect(item.options?.length).toBeGreaterThanOrEqual(3);
-        expect(item.optionsSw?.length).toBe(item.options?.length);
+        if (item.kind === 'mcq') {
+          expect(item.options?.length).toBeGreaterThanOrEqual(3);
+          expect(item.optionsSw?.length).toBe(item.options?.length);
+        }
       }
     }
   });
@@ -244,6 +246,7 @@ describe('Number Dock Tier-Distinct Question Selection', () => {
     const shuffledPositions = new Set<number>();
 
     for (const item of items) {
+      if (item.kind !== 'mcq') continue;
       const origCorrectEn = item.options![item.correctAnswer!];
       const origCorrectSw = item.optionsSw![item.correctAnswer!];
       const shuffled = shuffleActivityOptions(item, 7);
