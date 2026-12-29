@@ -125,13 +125,36 @@ export function getTierPoolsForIsland(
 }
 
 /**
- * Grade 7 Mathematics islands use 3 / 3 / 3 / 5 quest length (crate still needs 4/5).
+ * All islands use the 4-gate Treasure Quest structure: 3 / 3 / 3 / 5
+ * (Trail Gate: 3 warm-up, Puzzle Ruins: 3 interactive, Guardian Bridge: 3 application, Treasure Crate: 5 mixed review).
  */
-export function getCheckpointLength(islandId: string, checkpointId: QuestCheckpointId): number {
-  if (MATHS_ISLAND_IDS.has(islandId)) {
-    return checkpointId === 'final-crate' ? 5 : 3;
+export function getCheckpointLength(_islandId: string, checkpointId: QuestCheckpointId): number {
+  return checkpointId === 'final-crate' ? 5 : 3;
+}
+
+/**
+ * Validates that a restored checkpoint sequence strictly matches the gate's required role/types
+ * so stale Dexie locks from older builds can never mix gate capabilities together.
+ */
+export function isValidCheckpointSequence(
+  checkpointId: QuestCheckpointId,
+  items: QuestActivityItem[]
+): boolean {
+  if (checkpointId === 'trail-gate') {
+    return items.length === 3 && items.every(i => i.kind === 'mcq');
   }
-  return checkpointId === 'guardian-bridge' || checkpointId === 'final-crate' ? 5 : 4;
+  if (checkpointId === 'puzzle-ruins') {
+    return (
+      items.length === 3 &&
+      items[0].kind === 'order' &&
+      items[1].kind === 'match' &&
+      items[2].kind === 'short-problem'
+    );
+  }
+  if (checkpointId === 'guardian-bridge') {
+    return items.length === 3;
+  }
+  return items.length === 5;
 }
 
 /**
@@ -945,29 +968,35 @@ export function buildQuestPackFromPool(
   if (islandId === 'harbour' && subjectId === 'science') {
     const shuffleList = (list: QuestActivityItem[], offset: number) =>
       list.map((item, i) => shuffleActivityOptions(item, seed + offset + i));
+    const dhTrail = DISCOVERY_HARBOUR_QUEST.checkpoints['trail-gate']
+      .filter(i => i.kind === 'mcq')
+      .slice(0, 3);
+    const dhOrder = DISCOVERY_HARBOUR_QUEST.checkpoints['puzzle-ruins'].find(i => i.kind === 'order')!;
+    const dhMatch = DISCOVERY_HARBOUR_QUEST.checkpoints['puzzle-ruins'].find(i => i.kind === 'match')!;
+    const dhShort = DISCOVERY_HARBOUR_QUEST.checkpoints['puzzle-ruins'].find(i => i.kind === 'short-problem')!;
+    const dhRuins = [dhOrder, dhMatch, dhShort];
+    const dhBridge = DISCOVERY_HARBOUR_QUEST.checkpoints['guardian-bridge'].slice(0, 3);
+    const dhCrate = DISCOVERY_HARBOUR_QUEST.checkpoints['final-crate'].slice(0, 5);
     const allHarbour = [
-      ...DISCOVERY_HARBOUR_QUEST.checkpoints['trail-gate'],
-      ...DISCOVERY_HARBOUR_QUEST.checkpoints['puzzle-ruins'],
-      ...DISCOVERY_HARBOUR_QUEST.checkpoints['guardian-bridge'],
-      ...DISCOVERY_HARBOUR_QUEST.checkpoints['final-crate'],
+      ...dhTrail,
+      ...dhRuins,
+      ...dhBridge,
+      ...dhCrate,
       ...DISCOVERY_HARBOUR_QUEST.retryPool,
     ];
-    const gentleHarbour = allHarbour.filter(item => (item.difficulty ?? 1) <= 2);
-    const standardHarbour = allHarbour;
-    const challengeHarbour = [...allHarbour].sort((a, b) => (b.difficulty ?? 2) - (a.difficulty ?? 2));
     return {
       ...DISCOVERY_HARBOUR_QUEST,
       hasTierPools: true,
       tierPools: {
-        gentle: gentleHarbour.length > 0 ? gentleHarbour : allHarbour,
-        standard: standardHarbour,
-        challenge: challengeHarbour,
+        gentle: allHarbour.filter(item => (item.difficulty ?? 1) <= 2),
+        standard: allHarbour,
+        challenge: [...allHarbour].sort((a, b) => (b.difficulty ?? 2) - (a.difficulty ?? 2)),
       },
       checkpoints: {
-        'trail-gate': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['trail-gate'], 10),
-        'puzzle-ruins': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['puzzle-ruins'], 20),
-        'guardian-bridge': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['guardian-bridge'], 30),
-        'final-crate': shuffleList(DISCOVERY_HARBOUR_QUEST.checkpoints['final-crate'], 40),
+        'trail-gate': shuffleList(dhTrail, 10),
+        'puzzle-ruins': shuffleList(dhRuins, 20),
+        'guardian-bridge': shuffleList(dhBridge, 30),
+        'final-crate': shuffleList(dhCrate, 40),
       },
       retryPool: shuffleList(DISCOVERY_HARBOUR_QUEST.retryPool, 90),
     };
@@ -1051,6 +1080,84 @@ export function buildQuestPackFromPool(
     });
   };
 
+  // Build 3 distinct interactive items for Puzzle Ruins on non-Maths islands too
+  const ruinsSource = [...activeTierSource];
+  const ordQ = ruinsSource[0] ?? pool[0];
+  const matchSource = ruinsSource.length >= 3 ? ruinsSource.slice(0, 3) : pool.slice(0, Math.min(3, pool.length));
+  const shortQ = ruinsSource[1] ?? ruinsSource[0] ?? pool[0];
+
+  const orderItem: QuestActivityItem = {
+    id: `${ordQ.questionId}-${activeTier}-puzzle-ruins-ord`,
+    checkpointId: 'puzzle-ruins',
+    kind: 'order',
+    objectiveId: ordQ.objectiveId,
+    topic: ordQ.topic,
+    topicSw: ordQ.topic,
+    prompt: `Put the learning steps for "${ordQ.topic}" in order:`,
+    promptSw: `Panga hatua za kujifunza "${ordQ.topic}" kwa mpangilio sahihi:`,
+    orderSteps: [
+      'Spot the main idea in the question',
+      'Connect the clue to what you learned',
+      'Check your answer against the facts',
+    ],
+    orderStepsSw: [
+      'Tambua wazo kuu kwenye swali',
+      'Unganisha dokezo na ulichojifunza',
+      'Hakikisha jibu lako na ukweli',
+    ],
+    hint: ordQ.hint,
+    hintSw: ordQ.hintSw ?? ordQ.hint,
+    explanation: ordQ.explanation,
+    explanationSw: ordQ.explanationSw ?? ordQ.explanation,
+    reviewStatus: 'authored',
+    difficulty: ordQ.difficulty,
+    tier: activeTier,
+  };
+
+  const matchItem: QuestActivityItem = {
+    id: `${ordQ.questionId}-${activeTier}-puzzle-ruins-mat`,
+    checkpointId: 'puzzle-ruins',
+    kind: 'match',
+    objectiveId: ordQ.objectiveId,
+    topic: 'Concept Match',
+    topicSw: 'Linganisha Dhana',
+    prompt: 'Match each topic to its correct answer:',
+    promptSw: 'Linganisha kila mada na jibu lake sahihi:',
+    matchPairs: matchSource.map(q => ({
+      left: q.topic,
+      leftSw: q.topic,
+      right: q.options[q.correctAnswer] ?? q.options[0] ?? 'Answer',
+      rightSw: q.options[q.correctAnswer] ?? q.options[0] ?? 'Jibu',
+    })),
+    hint: 'Read each topic carefully and connect it with its matching answer.',
+    hintSw: 'Soma kila mada kwa makini na uiunganishe na jibu sahihi.',
+    explanation: matchSource.map(q => `${q.topic}: ${q.options[q.correctAnswer]}`).join(' · '),
+    explanationSw: matchSource.map(q => `${q.topic}: ${q.options[q.correctAnswer]}`).join(' · '),
+    reviewStatus: 'authored',
+    difficulty: ordQ.difficulty,
+    tier: activeTier,
+  };
+
+  const shortAns = shortQ.options[shortQ.correctAnswer] ?? shortQ.options[0] ?? '';
+  const shortItem: QuestActivityItem = {
+    id: `${shortQ.questionId}-${activeTier}-puzzle-ruins-shp`,
+    checkpointId: 'puzzle-ruins',
+    kind: 'short-problem',
+    objectiveId: shortQ.objectiveId,
+    topic: shortQ.topic,
+    topicSw: shortQ.topic,
+    prompt: shortQ.questionText,
+    promptSw: shortQ.questionText,
+    acceptedAnswers: [shortAns],
+    hint: shortQ.hint,
+    hintSw: shortQ.hintSw ?? shortQ.hint,
+    explanation: shortQ.explanation,
+    explanationSw: shortQ.explanationSw ?? shortQ.explanation,
+    reviewStatus: 'authored',
+    difficulty: shortQ.difficulty,
+    tier: activeTier,
+  };
+
   return {
     subjectId,
     islandId,
@@ -1058,12 +1165,12 @@ export function buildQuestPackFromPool(
     hasTierPools: true,
     tierPools: builtTierPools,
     checkpoints: {
-      'trail-gate': pick(activeTierSource, 4, 'trail-gate'),
-      'puzzle-ruins': pick(activeTierSource, 4, 'puzzle-ruins'),
-      'guardian-bridge': pick(activeTierSource, 5, 'guardian-bridge'),
+      'trail-gate': pick(activeTierSource, 3, 'trail-gate'),
+      'puzzle-ruins': [orderItem, matchItem, shortItem],
+      'guardian-bridge': pick(activeTierSource, 3, 'guardian-bridge'),
       'final-crate': pick(activeTierSource, 5, 'final-crate'),
     },
-    retryPool: pick(activeTierSource, 4, 'final-crate'),
+    retryPool: pick(activeTierSource, 5, 'final-crate'),
   };
 }
 

@@ -68,6 +68,7 @@ import {
 import {
   buildQuestPackFromPool,
   getActivityText,
+  isValidCheckpointSequence,
   matchesExactShortAnswer,
   restoreActivitiesByIds,
   shuffleActivityOptions,
@@ -746,7 +747,7 @@ export default function App() {
           ...questPack.retryPool,
         ];
         const restored = restoreActivitiesByIds(lockedIds, allPoolItems, activeCheckpoint, questionRound);
-        if (restored) return restored;
+        if (restored && isValidCheckpointSequence(activeCheckpoint, restored)) return restored;
       }
     }
     return questPack.checkpoints[activeCheckpoint] ?? [];
@@ -1024,14 +1025,11 @@ export default function App() {
     setAdaptiveMap(prev => ({ ...prev, [subject]: updatedAdaptive }));
 
     // Replace ALL remaining unanswered questions when tier changes (drop OR promotion).
-    // For Maths islands, keep every replacement inside the same gate and activity type.
+    // Keep every replacement strictly inside the same gate and activity type on ALL islands.
     const remainingCount = baseActiveActivities.length - (missionStep + 1);
     if (tierChanged && remainingCount > 0) {
       const answeredIds = activeActivities.slice(0, missionStep + 1).map(a => a.id);
-      const remainingSlotKinds =
-        subject === 'maths'
-          ? baseActiveActivities.slice(missionStep + 1).map(a => a.kind)
-          : undefined;
+      const remainingSlotKinds = baseActiveActivities.slice(missionStep + 1).map(a => a.kind);
       const swap = selectRemainingTierActivities({
         islandId: selected.id,
         tierPools: questPack?.tierPools,
@@ -1039,7 +1037,8 @@ export default function App() {
         objectiveId: activity.objectiveId,
         count: remainingCount,
         excludeIds: answeredIds,
-        ...(subject === 'maths' ? { checkpointId: activeCheckpoint, slotKinds: remainingSlotKinds } : {}),
+        checkpointId: activeCheckpoint,
+        slotKinds: remainingSlotKinds,
       });
       if (swap.adapted && swap.activities.length > 0) {
         setActivityOverrides(prev => {
@@ -1120,22 +1119,26 @@ export default function App() {
     if (activeCheckpoint === 'guardian-bridge') {
       nextCombo = guardianCombo + 1;
       setGuardianCombo(nextCombo);
+      const shieldTriggerHit = Math.max(1, Math.floor(activeActivities.length / 2));
+      const nextHits = Math.min(activeActivities.length, guardianHits + 1);
+      setGuardianHits(nextHits);
+
       if (guardianShieldUp && !guardianShieldBroken) {
         shieldBrokenNow = true;
         setGuardianShieldBroken(true);
         setGuardianShieldUp(false);
-        setToast(language === 'sw' ? 'Ngao imevunjika! Pigo zuri!' : 'Shield broken! Great strike!');
-      } else {
-        const nextHits = Math.min(activeActivities.length, guardianHits + 1);
-        setGuardianHits(nextHits);
-        if (nextHits === 2 && !guardianShieldBroken) {
-          setGuardianShieldUp(true);
-          setToast(
-            language === 'sw'
-              ? 'Mlinzi ameinua ngao! Jibu sahihi lijalo litaivunja!'
-              : 'Guardian raised a shield! Next right answer breaks it!'
-          );
-        }
+        setToast(
+          language === 'sw'
+            ? 'Ngao imevunjika! Umempiga mlinzi!'
+            : 'Shield broken! Direct hit!'
+        );
+      } else if (nextHits === shieldTriggerHit && !guardianShieldBroken) {
+        setGuardianShieldUp(true);
+        setToast(
+          language === 'sw'
+            ? 'Mlinzi ameinua ngao! Jibu sahihi lijalo litaivunja!'
+            : 'Guardian raised a shield! Next right answer breaks it!'
+        );
       }
     }
 
@@ -2412,7 +2415,7 @@ export default function App() {
                 {activeCheckpoint === 'trail-gate' && (
                   <div className="checkpoint-visual-row" aria-label="Lanterns lit">
                     {activeActivities.map((act, idx) => {
-                      const lit = idx < stepCorrectCount || (idx === missionStep && stepSolved);
+                      const lit = idx < stepCorrectCount;
                       return (
                         <span key={act.id} className={`lantern-pip ${lit ? 'is-lit' : ''}`}>
                           {lit ? '🏮' : '🕯️'}
@@ -2426,14 +2429,38 @@ export default function App() {
                 {activeCheckpoint === 'puzzle-ruins' && (
                   <div className="checkpoint-visual-row" aria-label="Path stones repaired">
                     {activeActivities.map((act, idx) => {
-                      const fixed = idx < stepCorrectCount || (idx === missionStep && stepSolved);
+                      const fixed = idx < stepCorrectCount;
+                      const kindIcon = act.kind === 'order' ? '🔀' : act.kind === 'match' ? '🔗' : '⌨️';
+                      const kindLabel =
+                        act.kind === 'order'
+                          ? (language === 'sw' ? 'Panga' : 'Order')
+                          : act.kind === 'match'
+                            ? (language === 'sw' ? 'Linganisha' : 'Match')
+                            : (language === 'sw' ? 'Andika' : 'Type');
                       return (
-                        <span key={act.id} className={`stone-pip ${fixed ? 'is-fixed' : ''}`}>
-                          {fixed ? '🧱' : '◻️'}
+                        <span key={act.id} className={`stone-pip ${fixed ? 'is-fixed' : ''}`} title={kindLabel}>
+                          {fixed ? '✅' : kindIcon} {kindLabel}
                         </span>
                       );
                     })}
-                    <small>{stepCorrectCount}/{activeActivities.length} {language === 'sw' ? 'mawe yamerekebishwa' : 'stones repaired'}</small>
+                    <small>{stepCorrectCount}/{activeActivities.length} {language === 'sw' ? 'mafumbo yamekamilika' : 'puzzles solved'}</small>
+                  </div>
+                )}
+
+                {activeCheckpoint === 'final-crate' && (
+                  <div className="checkpoint-visual-row" aria-label="Treasure crate keys">
+                    {activeActivities.map((act, idx) => {
+                      const earned = idx < stepCorrectCount;
+                      return (
+                        <span key={act.id} className={`stone-pip ${earned ? 'is-fixed' : ''}`}>
+                          {earned ? '🗝️' : '🔒'}
+                        </span>
+                      );
+                    })}
+                    <small>
+                      {stepCorrectCount}/{activeActivities.length}{' '}
+                      {language === 'sw' ? '(4/5 kufungua sanduku)' : '(4/5 opens crate)'}
+                    </small>
                   </div>
                 )}
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildQuestPackFromPool,
   getTierPoolsForIsland,
+  isValidCheckpointSequence,
   type QuestActivityItem,
 } from '../discoveryHarbourQuest';
 import { selectRemainingTierActivities } from '../adaptive';
@@ -20,14 +21,13 @@ const MATHS_ISLANDS = [
 ] as const;
 
 describe('Gate structure selection rules', () => {
-  it('returns 3/3/3/5 checkpoints for Maths islands without altering other subjects (4/4/5/5)', () => {
-    // Non-Maths default untouched
-    expect(QUEST_CHECKPOINTS.map(c => c.questionCount)).toEqual([4, 4, 5, 5]);
-    expect(QUEST_CHECKPOINTS[0].tagEn).toBe('Light 4 lanterns');
-    expect(QUEST_CHECKPOINTS[0].tagSw).toBe('Taa 4');
+  it('returns 3/3/3/5 checkpoints for ALL islands (Maths, Discovery Harbour, and generic subjects)', () => {
+    expect(QUEST_CHECKPOINTS.map(c => c.questionCount)).toEqual([3, 3, 3, 5]);
+    expect(QUEST_CHECKPOINTS[0].tagEn).toBe('Light 3 lanterns');
+    expect(QUEST_CHECKPOINTS[0].tagSw).toBe('Taa 3');
 
     const scienceCps = getQuestCheckpointsForIsland('harbour');
-    expect(scienceCps.map(c => c.questionCount)).toEqual([4, 4, 5, 5]);
+    expect(scienceCps.map(c => c.questionCount)).toEqual([3, 3, 3, 5]);
 
     for (const id of MATHS_ISLANDS) {
       const mathsCps = getQuestCheckpointsForIsland(id);
@@ -35,6 +35,55 @@ describe('Gate structure selection rules', () => {
       expect(mathsCps[0].tagEn, id).toBe('Light 3 lanterns');
       expect(mathsCps[0].tagSw, id).toBe('Taa 3');
     }
+
+    // Discovery Harbour (science) enforces strict 3/3/3/5 gate separation with NO mcq in Puzzle Ruins
+    const dhPack = buildQuestPackFromPool('science', 'harbour', [], {
+      targetTier: 'standard',
+      targetDifficulty: 2,
+      reviewObjectiveIds: [],
+    })!;
+    expect(dhPack.checkpoints['trail-gate'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'mcq']);
+    expect(dhPack.checkpoints['puzzle-ruins'].map(q => q.kind)).toEqual(['order', 'match', 'short-problem']);
+    expect(dhPack.checkpoints['guardian-bridge']).toHaveLength(3);
+    expect(dhPack.checkpoints['final-crate']).toHaveLength(5);
+
+    // Generic non-Maths islands also get strict 3/3/3/5 gate separation
+    const mkQ = (id: string, obj: string, topic: string, text: string, opts: string[], diff: 1 | 2 | 3) => ({
+      questionId: id,
+      grade: 7 as const,
+      subject: 'english' as const,
+      islandId: 'grammar-cove',
+      objectiveId: obj,
+      topic,
+      learningObjective: topic,
+      difficulty: diff,
+      difficultyLabel: 'Recall' as const,
+      misconceptionTag: 'none',
+      masteryClassification: 'foundational' as const,
+      type: 'multiple-choice' as const,
+      questionText: text,
+      options: opts,
+      correctAnswer: 0,
+      hint: 'Check meaning',
+      explanation: 'Definition match.',
+      curriculumTag: 'test',
+      reviewStatus: 'draft' as const,
+    });
+    const genericPack = buildQuestPackFromPool('english', 'grammar-cove', [
+      mkQ('g1', 'o1', 'Nouns', 'A noun is a?', ['Naming word', 'Action word', 'Describing word'], 1),
+      mkQ('g2', 'o2', 'Verbs', 'A verb is a?', ['Action word', 'Place', 'Number'], 2),
+      mkQ('g3', 'o3', 'Adjectives', 'An adjective describes a?', ['Noun', 'Comma', 'Stop'], 3),
+    ], { targetTier: 'standard', targetDifficulty: 2, reviewObjectiveIds: [] })!;
+    expect(genericPack.checkpoints['trail-gate'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'mcq']);
+    expect(genericPack.checkpoints['puzzle-ruins'].map(q => q.kind)).toEqual(['order', 'match', 'short-problem']);
+    expect(genericPack.checkpoints['guardian-bridge']).toHaveLength(3);
+    expect(genericPack.checkpoints['final-crate']).toHaveLength(5);
+
+    // isValidCheckpointSequence rejects stale/mixed locks
+    expect(isValidCheckpointSequence('puzzle-ruins', genericPack.checkpoints['puzzle-ruins'])).toBe(true);
+    expect(isValidCheckpointSequence('puzzle-ruins', genericPack.checkpoints['trail-gate'])).toBe(false);
+    expect(isValidCheckpointSequence('trail-gate', genericPack.checkpoints['trail-gate'])).toBe(true);
+    expect(isValidCheckpointSequence('trail-gate', genericPack.checkpoints['final-crate'])).toBe(false);
   });
 
   it('never borrows from another gate or wrong activity type, and orders Puzzle Ruins as order -> match -> short-problem', () => {
