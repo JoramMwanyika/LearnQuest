@@ -35,9 +35,6 @@ const MAX_CALLS_PER_DAY = Math.max(1, Number(process.env.KITO_MAX_CALLS_PER_DAY 
 const GUARDRAIL_ID = process.env.BEDROCK_GUARDRAIL_ID || '';
 const GUARDRAIL_VERSION = process.env.BEDROCK_GUARDRAIL_VERSION || 'DRAFT';
 
-const BACKEND_URL = (process.env.AMPLIFY_BACKEND_URL ?? '').replace(/\/+$/, '');
-const PUBLISHABLE_KEY = process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY ?? '';
-
 const userRateBuckets = new Map<string, number[]>();
 
 export function checkKitoRateLimit(
@@ -72,7 +69,7 @@ function getBedrock(): BedrockRuntimeClient {
   if (!cachedBedrock) {
     cachedBedrock = new BedrockRuntimeClient({
       region: REGION,
-      maxAttempts: 5,
+      maxAttempts: 2,
       retryMode: 'adaptive',
     });
   }
@@ -169,23 +166,32 @@ function buildSystemPrompt(payload: Record<string, unknown>): string {
 
 async function verifyBearerToken(authHeader: string | undefined): Promise<VerifiedUser | null> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  if (!BACKEND_URL || !PUBLISHABLE_KEY) return null;
+  const backendUrl = (process.env.AMPLIFY_BACKEND_URL ?? '').replace(/\/+$/, '');
+  const publishableKey = process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY ?? '';
+  if (!backendUrl || !publishableKey) return null;
+
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (!token || token === publishableKey) return null;
+
   try {
-    const res = await fetch(`${BACKEND_URL}/auth/get-session`, {
+    // Amplify Gen 3 Data API cryptographically verifies the user Bearer JWT against
+    // the branch's signer and rejects anon/invalid/expired tokens with 401 (code 42501).
+    const res = await fetch(`${backendUrl}/rest/student_profiles?select=owner_id&limit=1`, {
       method: 'GET',
       headers: {
-        apikey: PUBLISHABLE_KEY,
-        authorization: authHeader,
+        apikey: publishableKey,
+        authorization: `Bearer ${token}`,
       },
     });
     if (!res.ok) return null;
-    const body = (await res.json()) as {
-      session?: { user?: { id?: string; email?: string } };
-      user?: { id?: string; email?: string };
-    };
-    const user = body?.session?.user ?? body?.user;
-    if (!user?.id) return null;
-    return { id: user.id, email: user.email };
+
+    // Only extract `sub` AFTER the backend confirmed the JWT is valid.
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const payloadJson = Buffer.from(parts[1], 'base64url').toString('utf8');
+    const claims = JSON.parse(payloadJson) as { sub?: string; email?: string };
+    if (!claims?.sub) return null;
+    return { id: claims.sub, email: claims.email };
   } catch {
     return null;
   }

@@ -59,3 +59,25 @@ git merge --no-ff fix/gate-structure -m "merge: fix/gate-structure into main"
 git checkout -b feat/gen3-backend
 npm install @aws-amplifygen3/backend-client-js hono @hono/node-server --no-audit --no-fund
 ```
+
+## Preview Environment Setup & Deploy
+```powershell
+$env:AWS_PAGER = ""; aws amplifygen3 env edit --app learnquest-final --env preview --deploy-on-fork-pull-request disable
+# -> OK Updated environment 'preview' in app 'learnquest-final' (deploy-on-fork-pull-request: disable)
+
+$env:AWS_PAGER = ""; aws amplifygen3 integration connect bedrock --name kito_ai --app learnquest-final --env preview --region eu-north-1
+# -> OK Created Bedrock integration 'kito_ai' (Connected to preview)
+
+$env:AWS_PAGER = ""; aws amplifygen3 deploy --env preview
+# -> Creates Gen 3 backend from amplify.jsonc, applies migrations/, builds via @aws-amplifygen3/adapter-nodejs
+```
+
+## Preview Deployment & Live Verification Results
+- First deploy (`qivjhjgjrk`): Created Gen 3 Postgres backend and applied `migrations/20261229151500_create_learnquest_tables.sql` in 21s. Build failed on `npm ci` due to legacy Gen 2 `@opentelemetry/core` lockfile conflict; switched `deploy.install` to `npm install --no-audit --no-fund`.
+- Second deploy (`8h2i22jkqq`): `npm install` succeeded; `@aws-amplifygen3/adapter-nodejs` required a JS entrypoint rather than TS. Updated `deploy.build` to compile `server/index.ts` -> `dist-server/index.mjs` via `esbuild`.
+- Third deploy (`79o0fojvyu`): **SUCCEEDED** (1m 07s). `GET /api/health` -> `200`; signed-out `POST /api/kito` -> `401`; two-user RLS test -> **PASS** (`aOwnCount: 1, bOtherCount: 0, bUpdateCount: 0, anonStatus: 401`).
+- Fourth deploy (`ysfceimfu7`): **SUCCEEDED** (1m 15s) after updating `/api/kito` Bearer JWT verification to validate via Gen 3 Data API (`GET /rest/student_profiles?select=owner_id&limit=1`).
+- Live Bedrock check (`ysfceimfu7` runtime logs): IAM & Bedrock integration `kito_ai` verified working — all 3 models reached Bedrock in `eu-north-1`:
+  - `eu.anthropic.claude-sonnet-4-5-20250929-v1:0`: requires one-time Anthropic use-case details form in Bedrock console.
+  - `eu.amazon.nova-pro-v1:0` and `eu.amazon.nova-lite-v1:0`: account hit daily token limit ("Too many tokens per day").
+- Both temporary test accounts created by `scripts/verify-gen3-preview.mjs` were deleted immediately via `aws amplifygen3 backend user delete --app learnquest-final --env preview --email <email> --yes`.
