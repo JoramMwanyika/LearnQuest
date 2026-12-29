@@ -748,6 +748,24 @@ export default function App() {
   );
 
   const activeActivity: QuestActivityItem | null = activeActivities[missionStep] ?? null;
+
+  // Save checkpoint question IDs immediately when a checkpoint starts (not only after pressing Next)
+  useEffect(() => {
+    if (!showLesson || !selected || crateReady || crateRetryRound > 0) return;
+    if (activeActivities.length === 0) return;
+    const existing = questProgressMap[selected.id]?.lockedCheckpointIds?.[activeCheckpoint];
+    if (existing && existing.length > 0) return;
+    const nextIds = activeActivities.map(a => a.id);
+    const baseProgress = questProgressMap[selected.id] ?? createInitialQuestProgress(subject, selected.id);
+    void updateQuestProgress({
+      ...baseProgress,
+      lockedCheckpointIds: {
+        ...(baseProgress.lockedCheckpointIds ?? {}),
+        [activeCheckpoint]: nextIds,
+      },
+      updatedAt: new Date().toISOString(),
+    });
+  }, [showLesson, selected, crateReady, crateRetryRound, activeCheckpoint, activeActivities, questProgressMap, subject]);
   const activeActivityText = useMemo(
     () => (activeActivity ? getActivityText(activeActivity, language) : null),
     [activeActivity, language]
@@ -797,6 +815,7 @@ export default function App() {
     const liveProf = adaptiveMap[subject] ?? adaptiveProfile;
     setAdaptivePlanProfile(liveProf);
     setActiveCheckpoint(id);
+    setQuestionRound(r => r + 1);
     setMissionStep(0);
     setAnswer(null);
     setHint('');
@@ -811,7 +830,26 @@ export default function App() {
     setLockedRetryActivities(null);
     // Load persisted seen-question IDs so new quests avoid repeats, and check for cached/live daily Bedrock batch
     if (selected) {
-      void loadSeenQuestionIds(selected.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+      if (activeQuestProgress.completedCheckpoints.includes(id)) {
+        // Replaying a completed checkpoint: clear its lock immediately & keep current seen IDs synchronously
+        const nextLocked = { ...(activeQuestProgress.lockedCheckpointIds ?? {}) };
+        delete nextLocked[id];
+        void updateQuestProgress({
+          ...activeQuestProgress,
+          lockedCheckpointIds: nextLocked,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      setPersistedSeenIds(prev => {
+        const next = new Set(prev);
+        for (const qid of seenQuestionIdsInQuest) next.add(qid);
+        return next;
+      });
+      void loadSeenQuestionIds(selected.id).then(ids => setPersistedSeenIds(prev => {
+        const merged = new Set(prev);
+        for (const qid of ids) merged.add(qid);
+        return merged;
+      })).catch(() => undefined);
       if (subject === 'maths') {
         void fetchAndCacheDailyMathsBatch(selected.id)
           .then(items => { if (items.length > 0) setDailyBatchItems(items); })
@@ -1260,17 +1298,25 @@ export default function App() {
     const nextCp = getNextCheckpoint(activeCheckpoint);
 
     if (nextCp) {
+      const nextLocked = { ...(activeQuestProgress.lockedCheckpointIds ?? {}) };
+      delete nextLocked[activeCheckpoint];
       const updated: IslandQuestProgress = {
         ...activeQuestProgress,
         completedCheckpoints: [...completedSet],
         currentCheckpoint: nextCp,
         checkpointStep: 0,
         checkpointCorrect: 0,
+        lockedCheckpointIds: nextLocked,
         guardianShieldBroken: false,
         guardianCombo: 0,
         updatedAt: new Date().toISOString(),
       };
       await updateQuestProgress(updated);
+      setPersistedSeenIds(prev => {
+        const next = new Set(prev);
+        for (const a of activeActivities) next.add(a.id);
+        return next;
+      });
       setActiveCheckpoint(nextCp);
       setActivityOverrides({});
       setAdaptivePlanProfile(adaptiveMap[subject] ?? adaptiveProfile);
@@ -2154,8 +2200,22 @@ export default function App() {
                 language={language}
                 onOpenCrate={() => void handleOpenFinalCrate()}
                 onRevise={() => {
+                  // Clear ALL locked checkpoint IDs so revision serves fresh questions
+                  if (selected) {
+                    void updateQuestProgress({
+                      ...activeQuestProgress,
+                      currentCheckpoint: 'trail-gate',
+                      checkpointStep: 0,
+                      checkpointCorrect: 0,
+                      lockedCheckpointIds: {},
+                      lockedRetryIds: [],
+                      updatedAt: new Date().toISOString(),
+                    });
+                  }
                   setCrateReady(false);
                   setCrateFailedSummary(null);
+                  setLockedRetryActivities(null);
+                  setCrateRetryRound(0);
                   setActiveCheckpoint('trail-gate');
                   setMissionStep(0);
                   setStepCorrectCount(0);
