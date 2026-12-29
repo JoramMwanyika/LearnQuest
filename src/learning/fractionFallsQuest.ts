@@ -1,5 +1,6 @@
 import type { QuestActivityItem } from './discoveryHarbourQuest';
 import type { AdaptiveTier } from './adaptive';
+import { GENERATED_FRACTION_FALLS_TIER_POOLS } from './generators/fractionFallsGenerator';
 
 /**
  * Fraction Falls (Grade 7 Mathematics — Fractions, Decimals, Percentages & Ratios)
@@ -9,7 +10,7 @@ import type { AdaptiveTier } from './adaptive';
  * Every wrong option is tagged with a misconceptionId and short bilingual explanation shown as the hint when selected.
  * Every item is marked `draft-kicd-review` for qualified teacher review against KICD Grade 7 Mathematics.
  */
-export const FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
+const BASE_FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
   // ═══════════════════════════════════════════════════════════════════════
   // GUIDED (gentle) — 14 distinct questions (difficulty 1)
   // ═══════════════════════════════════════════════════════════════════════
@@ -1809,4 +1810,27 @@ export const FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]
       reviewStatus: 'draft-kicd-review',
     },
   ],
+};
+
+function ensureMinPoolSize(
+  authored: QuestActivityItem[],
+  extras: QuestActivityItem[],
+  minSize = 24
+): QuestActivityItem[] {
+  const out = [...authored];
+  const used = new Set(out.map(q => q.prompt.trim().toLowerCase()));
+  for (const item of extras) {
+    if (out.length >= minSize) break;
+    const key = item.prompt.trim().toLowerCase();
+    if (used.has(key)) continue;
+    used.add(key);
+    out.push({ ...item, checkpointId: 'final-crate' });
+  }
+  return out;
+}
+
+export const FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
+  gentle: ensureMinPoolSize(BASE_FRACTION_FALLS_TIER_POOLS.gentle, GENERATED_FRACTION_FALLS_TIER_POOLS.gentle, 24),
+  standard: ensureMinPoolSize(BASE_FRACTION_FALLS_TIER_POOLS.standard, GENERATED_FRACTION_FALLS_TIER_POOLS.standard, 24),
+  challenge: ensureMinPoolSize(BASE_FRACTION_FALLS_TIER_POOLS.challenge, GENERATED_FRACTION_FALLS_TIER_POOLS.challenge, 24),
 };

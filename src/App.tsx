@@ -507,13 +507,15 @@ export default function App() {
     setSeenQuestionIdsInQuest(existingQuest?.seenQuestionIds ?? []);
     setLockedRetryActivities(null);
     // Load persisted seen-question IDs so new quests avoid repeats, and check for cached/live daily Bedrock batch
-    void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
-    if (subject === 'maths') {
-      void fetchAndCacheDailyMathsBatch(island.id)
-        .then(items => { if (items.length > 0) setDailyBatchItems(items); })
-        .catch(() => undefined);
-    } else {
-      setDailyBatchItems([]);
+    if (selected) {
+      void loadSeenQuestionIds(selected.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+      if (subject === 'maths') {
+        void fetchAndCacheDailyMathsBatch(selected.id)
+          .then(items => { if (items.length > 0) setDailyBatchItems(items); })
+          .catch(() => undefined);
+      } else {
+        setDailyBatchItems([]);
+      }
     }
     setShortInput('');
     setCrateReady(Boolean(existingQuest?.crateOpened));
@@ -688,9 +690,10 @@ export default function App() {
       shuffleSeed: crateRetryRound + questionRound,
       excludeCrateIds: failedCrateIds,
       seenQuestionIds: persistedSeenIds,
+      extraTierItems: dailyBatchItems,
     }) : null),
     // NOTE: intentionally exclude `seenQuestionIdsInQuest` so tapping an option never re-shuffles the active quest!
-    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound, failedCrateIds, persistedSeenIds]
+    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound, failedCrateIds, persistedSeenIds, dailyBatchItems]
   );
 
   // If the learner reloaded mid-retry, reconstruct the locked 5 retry items from Dexie IDs
@@ -789,13 +792,15 @@ export default function App() {
     setSeenQuestionIdsInQuest([]);
     setLockedRetryActivities(null);
     // Load persisted seen-question IDs so new quests avoid repeats, and check for cached/live daily Bedrock batch
-    void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
-    if (subject === 'maths') {
-      void fetchAndCacheDailyMathsBatch(island.id)
-        .then(items => { if (items.length > 0) setDailyBatchItems(items); })
-        .catch(() => undefined);
-    } else {
-      setDailyBatchItems([]);
+    if (selected) {
+      void loadSeenQuestionIds(selected.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+      if (subject === 'maths') {
+        void fetchAndCacheDailyMathsBatch(selected.id)
+          .then(items => { if (items.length > 0) setDailyBatchItems(items); })
+          .catch(() => undefined);
+      } else {
+        setDailyBatchItems([]);
+      }
     }
     setShortInput('');
     setActivityOverrides({});
@@ -863,13 +868,15 @@ export default function App() {
     setSeenQuestionIdsInQuest(existingQuest?.seenQuestionIds ?? []);
     setLockedRetryActivities(null);
     // Load persisted seen-question IDs so new quests avoid repeats, and check for cached/live daily Bedrock batch
-    void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
-    if (subject === 'maths') {
-      void fetchAndCacheDailyMathsBatch(island.id)
-        .then(items => { if (items.length > 0) setDailyBatchItems(items); })
-        .catch(() => undefined);
-    } else {
-      setDailyBatchItems([]);
+    if (selected) {
+      void loadSeenQuestionIds(selected.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+      if (subject === 'maths') {
+        void fetchAndCacheDailyMathsBatch(selected.id)
+          .then(items => { if (items.length > 0) setDailyBatchItems(items); })
+          .catch(() => undefined);
+      } else {
+        setDailyBatchItems([]);
+      }
     }
     setShortInput('');
     if (checkpointId === 'guardian-bridge') {

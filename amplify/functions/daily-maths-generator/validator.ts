@@ -123,7 +123,25 @@ export function evaluateSafeArithmetic(expr: string): number | null {
 }
 
 export function extractNumericValue(optionText: string): number | null {
-  const cleaned = optionText.replace(/,/g, '').trim();
+  const cleaned = optionText.replace(/,/g, '').replace(/−/g, '-').trim();
+  // Mixed number e.g. "1 1/2"
+  const mixed = cleaned.match(/(-?\d+)\s+(\d+)\s*\/\s*(\d+)/);
+  if (mixed) {
+    const whole = Number(mixed[1]);
+    const num = Number(mixed[2]);
+    const den = Number(mixed[3]);
+    if (den === 0) return null;
+    return whole < 0 ? whole - num / den : whole + num / den;
+  }
+  // Proper/improper fraction e.g. "3/4", "-5/2"
+  const frac = cleaned.match(/(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+  if (frac) {
+    const num = Number(frac[1]);
+    const den = Number(frac[2]);
+    if (den === 0) return null;
+    return num / den;
+  }
+  // Decimal, integer, or percentage (percentage kept as its numeric figure, e.g. "75%" -> 75)
   const match = cleaned.match(/-?\d+(?:\.\d+)?/);
   if (!match) return null;
   const num = Number(match[0]);

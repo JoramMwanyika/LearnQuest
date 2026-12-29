@@ -15,6 +15,7 @@ import {
 } from '../../offline/db';
 import {
   evaluateSafeArithmetic,
+  extractNumericValue,
   validateDailyMathsBatch,
 } from '../../../amplify/functions/daily-maths-generator/validator';
 
@@ -160,11 +161,15 @@ describe('Number Dock parametric generator (KICD 2021 DRAFT)', () => {
 });
 
 describe('Daily Bedrock maths validator (local only)', () => {
-  it('evaluates safe arithmetic without eval', () => {
+  it('evaluates safe arithmetic without eval and parses fractions, decimals, and percentages', () => {
     expect(evaluateSafeArithmetic('12 + 5 * 4')).toBe(32);
     expect(evaluateSafeArithmetic('(12 + 5) * 4')).toBe(68);
     expect(evaluateSafeArithmetic('100 ÷ 4 − 7')).toBe(18);
     expect(evaluateSafeArithmetic('process.exit(1)')).toBeNull();
+    expect(extractNumericValue('3/4')).toBeCloseTo(0.75);
+    expect(extractNumericValue('1 1/2')).toBeCloseTo(1.5);
+    expect(extractNumericValue('0.75')).toBeCloseTo(0.75);
+    expect(extractNumericValue('75%')).toBe(75);
   });
 
   it('publishes verified items and holds unverifiable or mismatched items for review', () => {

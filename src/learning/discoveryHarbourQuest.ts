@@ -727,25 +727,45 @@ export function buildQuestPackFromPool(
     excludeCrateIds?: string[];
     /** Persisted seen question IDs from Dexie v8 so questions do not repeat across restarts. */
     seenQuestionIds?: Set<string>;
+    /** Optional validated daily Bedrock batch items to merge into the active tier pool. */
+    extraTierItems?: QuestActivityItem[];
   }
 ): DiscoveryHarbourQuestPack | null {
   const tierPools = getTierPoolsForIsland(subjectId, islandId);
   const seed = adaptive?.shuffleSeed ?? 0;
 
-  // Generic tier-distinct quest builder (Fraction Falls & Number Dock, Mathematics)
+  // Generic tier-distinct quest builder (all 6 Grade 7 Mathematics islands)
   if (tierPools) {
     const tier: AdaptiveTier = adaptive?.targetTier ?? 'standard';
-    const selectedPool = tierPools[tier] ?? tierPools.standard;
+    const basePool = tierPools[tier] ?? tierPools.standard;
+    const extraForTier = (adaptive?.extraTierItems ?? []).filter(
+      item => !item.tier || item.tier === tier
+    );
+    const seenIdsInPool = new Set(basePool.map(i => i.id));
+    const selectedPool = [
+      ...basePool,
+      ...extraForTier.filter(i => !seenIdsInPool.has(i.id)),
+    ];
     const reviews = new Set(adaptive?.reviewObjectiveIds ?? []);
     const persistentSeen = adaptive?.seenQuestionIds ?? new Set<string>();
-    const unseenInTier = selectedPool.filter(item => !persistentSeen.has(item.id));
-    // Cycle cleanly only once the entire tier pool has been exhausted.
-    const effectivePool = unseenInTier.length >= 14 ? unseenInTier : selectedPool;
+    // Order unseen items first, then fill only any gap with the oldest seen items
+    // (Set iteration order preserves insertion/oldest order).
+    const seenOrder = new Map<string, number>();
+    let orderIdx = 0;
+    for (const id of persistentSeen) {
+      seenOrder.set(id, orderIdx++);
+    }
     const usedIdsInQuest = new Set<string>();
 
     const buildCheckpoint = (cp: QuestCheckpointId): QuestActivityItem[] => {
       const count = getCheckpointLength(islandId, cp);
-      const ranked = [...effectivePool].sort((a, b) => {
+      const ranked = [...selectedPool].sort((a, b) => {
+        const aSeen = seenOrder.has(a.id) ? 1 : 0;
+        const bSeen = seenOrder.has(b.id) ? 1 : 0;
+        if (aSeen !== bSeen) return aSeen - bSeen;
+        if (aSeen === 1 && bSeen === 1) {
+          return (seenOrder.get(a.id) ?? 0) - (seenOrder.get(b.id) ?? 0);
+        }
         const aCp = a.checkpointId === cp ? 0 : 1;
         const bCp = b.checkpointId === cp ? 0 : 1;
         const aRev = reviews.has(a.objectiveId) ? -1 : 0;
