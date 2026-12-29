@@ -281,7 +281,6 @@ app.post('/api/kito', async c => {
   return c.json(
     {
       error: 'Kito is resting right now. Please try again in a moment.',
-      details: lastError,
       source: 'fallback',
     },
     503

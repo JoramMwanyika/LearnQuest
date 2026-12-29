@@ -34,21 +34,21 @@ $env:AWS_PAGER = ""; aws amplifygen3 app list
 # -> herdsense, learnquest-final
 
 $env:AWS_PAGER = ""; aws amplifygen3 app get --app learnquest-final --output json
-# -> AppArn: arn:aws:amplifygen3:eu-north-1:399008175306:app/learnquest-final
+# -> AppArn: arn:aws:amplifygen3:eu-north-1:<ACCOUNT_ID>:app/learnquest-final
 # -> Backend: null
 # -> preview: https://preview-sjib--learnquest-final.amplify.app
 # -> production: https://learnquest-final.amplify.app
 
 $env:AWS_PAGER = ""; aws amplify list-apps --output json
-# -> Gen 2 app LearnQuest (d2ovws2cbcq4y9, eu-north-1)
+# -> Gen 2 app LearnQuest (<GEN2_APP_ID>, eu-north-1)
 
 $env:AWS_PAGER = ""; aws bedrock list-inference-profiles --region eu-north-1
 # -> ACTIVE: eu.amazon.nova-lite-v1:0, eu.amazon.nova-pro-v1:0, eu.anthropic.claude-sonnet-4-5-20250929-v1:0, global.anthropic.claude-sonnet-4-5-20250929-v1:0
 
-$env:AWS_PAGER = ""; aws cognito-idp describe-user-pool --user-pool-id eu-north-1_290wjbBRF --region eu-north-1
+$env:AWS_PAGER = ""; aws cognito-idp describe-user-pool --user-pool-id <USER_POOL_ID_1> --region eu-north-1
 # -> EstimatedNumberOfUsers: 2
 
-$env:AWS_PAGER = ""; aws cognito-idp describe-user-pool --user-pool-id eu-north-1_cM125kDJP --region eu-north-1
+$env:AWS_PAGER = ""; aws cognito-idp describe-user-pool --user-pool-id <USER_POOL_ID_2> --region eu-north-1
 # -> EstimatedNumberOfUsers: 1
 ```
 
