@@ -1868,7 +1868,7 @@ body.lq-game-active .game-world-shell{
 }
 .mobile-landscape-prompt{
   position:fixed;
-  z-index:80;
+  z-index:1400;
   inset:0;
   display:flex;
   flex-direction:column;

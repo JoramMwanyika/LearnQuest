@@ -13,7 +13,10 @@ export async function askKitoBedrock(params: {
   context: KitoTutorContext;
   wasInterrupted: boolean;
   signal?: AbortSignal;
-}): Promise<{ reply: string | null; reason?: 'offline' | 'not-signed-in' | 'error' }> {
+}): Promise<{
+  reply: string | null;
+  reason?: 'offline' | 'not-signed-in' | 'rate-limited' | 'error';
+}> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { reply: null, reason: 'offline' };
   }
@@ -61,7 +64,9 @@ export async function askKitoBedrock(params: {
 
     if (!response.ok) {
       console.warn('[Kito] /api/kito returned status:', response.status);
-      return { reply: null, reason: response.status === 401 ? 'not-signed-in' : 'error' };
+      if (response.status === 401) return { reply: null, reason: 'not-signed-in' };
+      if (response.status === 429) return { reply: null, reason: 'rate-limited' };
+      return { reply: null, reason: 'error' };
     }
 
     const raw = (await response.json()) as {

@@ -81,3 +81,14 @@ $env:AWS_PAGER = ""; aws amplifygen3 deploy --env preview
   - `eu.anthropic.claude-sonnet-4-5-20250929-v1:0`: requires one-time Anthropic use-case details form in Bedrock console.
   - `eu.amazon.nova-pro-v1:0` and `eu.amazon.nova-lite-v1:0`: account hit daily token limit ("Too many tokens per day").
 - Both temporary test accounts created by `scripts/verify-gen3-preview.mjs` were deleted immediately via `aws amplifygen3 backend user delete --app learnquest-final --env preview --email <email> --yes`.
+
+## Final Hardening (`fix/final`)
+```powershell
+$env:AWS_PAGER = ""; aws amplifygen3 integration get --name kito_ai --output json
+# -> Connected to both preview and production; injects BEDROCK_REGION = eu-north-1
+```
+- Added new migration `migrations/20261229165000_harden_kito_daily_usage.sql` (never edited applied migration): revokes `insert, update, delete` on `public.kito_daily_usage` from `authenticated`, drops old policies, and adds `public.consume_kito_quota(p_daily_limit integer)` (`SECURITY DEFINER`, `set search_path = ''`, granted to `authenticated` only).
+- Updated `server/index.ts` to call `POST ${AMPLIFY_BACKEND_URL}/rest/rpc/consume_kito_quota` on every `/api/kito` request.
+- Updated `src/cloud/kitoClient.ts` and `src/ai/kitoConversation.ts` so `429` / `503` / offline / signed-out states show clear EN/SW fallback messages with built-in hints.
+- Checked all 5 active `eu-north-1` Bedrock models (`eu.anthropic.claude-sonnet-4-5-20250929-v1:0`, `global.anthropic.claude-sonnet-4-5-20250929-v1:0`, `eu.amazon.nova-pro-v1:0`, `eu.amazon.nova-lite-v1:0`, `eu.amazon.nova-2-lite-v1:0`): Anthropic use-case form is recognized, and all 5 currently return `ThrottlingException: Too many tokens per day`.
+
