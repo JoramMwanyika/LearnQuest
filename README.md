@@ -1,6 +1,6 @@
 # LearnQuest · The Knowledge Archipelago
 
-Category: `#social-good` · Built for the AWS "Amplify Your Ideas" hackathon with AWS Amplify Gen 2.
+Category: `#social-good` · Built for the AWS "Amplify Your Ideas" hackathon with AWS Amplify Gen 3.
 
 Live app: https://learnquest-final.amplify.app 
 Demo video: `[ADD DEMO VIDEO LINK]`
@@ -24,7 +24,7 @@ Grade 7 learners in Kenya practising Mathematics at home or on shared, low-end A
 
 **Adapt.** Two wrong answers on a question immediately drop the subject to **Guided** and swap remaining unanswered questions to the easier tier. Three consecutive first-try correct answers promote **Guided → Standard**; five promote **Standard → Challenge**. Adaptive profiles and seen-question records persist in IndexedDB (Dexie v8). Checkpoint question IDs lock on start so reloading mid-checkpoint shows the exact same question; completing or replaying a checkpoint clears the lock so the next run serves different questions.
 
-**Kito.** An optional voice-first tutor built with the browser Web Speech API. Signed-in learners on a deployed backend get **Amazon Bedrock** responses (`askKitoTutor`). When offline or signed out, Kito falls back to built-in lesson hints and a child-safety-filtered Wikipedia lookup (when online).
+**Kito.** An optional voice-first tutor built with the browser Web Speech API. Signed-in learners on a deployed backend get **Amazon Bedrock** responses via the Hono server route (`POST /api/kito`). When offline or signed out, Kito falls back to built-in lesson hints and a child-safety-filtered Wikipedia lookup (when online).
 
 **Revise.** Completed islands offer a **Revise Island / Marudio ya Kisiwa** button from the opened treasure crate to practise again without losing completion or granting duplicate rewards.
 
@@ -32,26 +32,21 @@ Grade 7 learners in Kenya practising Mathematics at home or on shared, low-end A
 
 | Part | Service | Status |
 | :--- | :--- | :--- |
-| Web app & hosting | AWS Amplify Hosting (React 18 + Vite 6 PWA) | In use |
+| Web app, hosting & API | AWS Amplify Gen 3 (`@aws-amplifygen3/adapter-nodejs`, React 18 + Vite 6 PWA + Hono `/api`) | In use |
 | Offline storage | Dexie 4 (IndexedDB schema v8) | In use |
 | Game engine | Phaser 3.90 (procedural island art & animations) | In use |
-| Sign-in | Amazon Cognito User Pool (email & password) | In use |
-| Data API | AWS AppSync (GraphQL, `userPool` auth) | In use |
-| Database | Amazon DynamoDB (Amplify Data models) | In use *(with known `sync.ts` issues below)* |
-| Files | Amazon S3 (`learnQuestLearningAssets`) | Configured |
-| AI tutor | Lambda `kito-tutor` + Amazon Bedrock (Claude Sonnet 4.5 / Nova Pro / Nova Lite fallback) | In use *(requires sign-in + deployed backend)* |
-| Reward validation | Lambda `validate-combat` + `RewardTransaction` table | **Not reached** in normal Treasure Quest play |
-| Daily maths generator | Lambda `daily-maths-generator` + EventBridge | **Not deployed** (`DAILY_GEN_ENABLED="false"` by default) |
+| Sign-in | Amplify Gen 3 built-in auth (`backend.auth`, email & password) | In use |
+| Data API & Database | Managed Postgres + Data API with row-level security (`migrations/`, `@aws-amplifygen3/backend-client-js`) | In use |
+| AI tutor | Hono route `POST /api/kito` + Amazon Bedrock integration `kito_ai` (Claude Sonnet 4.5 / Nova Pro / Nova Lite fallback) | Wired *(requires sign-in + Bedrock account model access)* |
 | Bedrock Guardrail | `BEDROCK_GUARDRAIL_ID` env hook only | **Not deployed** |
+| Daily maths generator / S3 | Not ported to Gen 3 (no built-in cron or storage buckets) | **Removed** (cached Dexie fallback kept) |
 
 ```text
 Browser (React 18 + Phaser 3 + Dexie v8 PWA)
    │  works completely offline with no AWS account
-   ├── [optional, signed-in] Amazon Cognito ──► AWS AppSync (GraphQL)
-   │                                              ├── DynamoDB (student/progress models)
-   │                                              ├── Lambda: kito-tutor ──► Amazon Bedrock
-   │                                              └── Lambda: validate-combat (unreached in quest loop)
-   └── [off by default]      dailyMathsClient.ts ──► S3 ◄── Lambda: daily-maths-generator (not deployed)
+   ├── [optional, signed-in] Amplify Gen 3 Auth (`backend.auth`)
+   ├── [optional, signed-in] Amplify Gen 3 Data API ──► Managed Postgres (RLS via `auth.uid()`)
+   └── [optional, signed-in] POST /api/kito (Hono) ──► Amazon Bedrock (`kito_ai` integration)
 ```
 
 ## Access and privacy model
@@ -60,34 +55,32 @@ Browser (React 18 + Phaser 3 + Dexie v8 PWA)
 - **Consent and privacy notice:** First-time registration shows a bilingual plain-language privacy notice and requires a parent/guardian consent checkbox before saving a child's name or email. *(Flagged for review against Kenya's Data Protection Act.)*
 - **Shared devices:** Signing out warns if there are unsynced items, then clears local learner data so one child's progress does not upload to the next child's account. Switching learners without signing out still shares the single local database.
 - **Cloud profile sync:** Fresh sign-in calls `syncUserProfileWithCloud(true)` so the remote `StudentProfile` is restored before local defaults, and restores `Player` inventory, `IslandProgress`, and `StudentMastery`.
-- **Owner-scoped data:** Student models in `amplify/data/resource.ts` use `allow.owner()`. Curriculum models allow authenticated read and `admin` group writes.
+- **Owner-scoped data:** Every table in `migrations/20261229151500_create_learnquest_tables.sql` enables RLS with `(select auth.uid()) = owner_id` policies and grants access only to `authenticated` (zero `anon` grants).
 
 ## Repository
 
 ```text
-amplify/                        Amplify Gen 2 backend: auth, data, storage, Lambdas, CDK IAM
-  functions/kito-tutor/         Bedrock-powered voice tutor Lambda + rate limit + safety prompt
-  functions/validate-combat/    Idempotent reward validation Lambda (unreached in quest loop)
-  functions/daily-maths-generator/ Scheduled batch generator + strict arithmetic validator (off by default)
+amplify.jsonc                   Amplify Gen 3 config (backend.auth, Node adapter build, spa_fallback)
+migrations/                     Managed Postgres schema, grants, and RLS policies
+server/index.ts                 Hono API server (/api/health, auth-gated /api/kito -> Bedrock)
 src/
   App.tsx                       Main app shell, quest flow, checkpoint locking, revision mode
-  main.tsx                      Optional amplify_outputs.json loader + ErrorBoundary + PWA setup
+  main.tsx                      ErrorBoundary + PWA service-worker update handling
   content.ts                    Subject ordering (Maths first), island gates, EN/SW UI labels
   curriculum.ts                 Island definitions and XP requirements (0/40/100/180/260/340)
-  cloud/                        AppSync sync, Kito client, daily batch S3/Dexie client
+  cloud/                        Gen 3 client, Postgres/RLS sync, Kito /api client, cached batch reader
   components/                   Modals, ErrorBoundary, SubjectFlashDeck, TreasureCrateCard
   game/island/                  Bespoke Phaser art renderers for all 6 Maths islands
-  learning/                     Adaptive engine, quest pools, parametric bilingual generators
+  learning/                     Adaptive engine, 4-gate quest pools, bilingual generators, validator
   offline/db.ts                 Dexie v8 schema and persistence helpers
 e2e/                            Playwright browser tests (adaptive, fraction-falls, checkpoint-persistence)
+docs/agent-toolkit-log.md       AWS Agent Toolkit (`aws-amplify` skill) commands and verification log
 docs/review/                    Teacher review CSV export (fraction-falls-kicd-review.csv)
 ```
 
 ## Built with the Amplify skill
 
-- **Install command:** `[ADD INSTALL COMMAND OR SCREENSHOT]`
-- **How it was used:** `[ADD 2–3 CONCRETE EXAMPLES]`
-- **Screenshot:** `[ADD SCREENSHOT]`
+- Logged in [docs/agent-toolkit-log.md](docs/agent-toolkit-log.md) (every `aws-amplify` v3 reference consulted and CLI command run during the Gen 3 migration).
 
 ## Limits
 

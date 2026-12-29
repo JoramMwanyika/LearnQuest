@@ -1,9 +1,17 @@
 {
   "name": "learnquest-final",
+  "backend": {
+    "auth": {
+      "appName": "LearnQuest",
+      "emailAndPassword": {
+        "enabled": true
+      }
+    }
+  },
   "deploy": {
     "install": "npm ci",
-    "build": "if [ -z \"$AMPLIFY_APP_ID\" ] || [ -z \"$AMPLIFY_BRANCH\" ]; then echo 'Set AMPLIFY_APP_ID and AMPLIFY_BRANCH to the deployed Gen 2 backend app ID and branch' >&2; exit 1; fi; npx ampx generate outputs --app-id \"$AMPLIFY_APP_ID\" --branch \"$AMPLIFY_BRANCH\" --out-dir . && npm run build",
-    "output_directory": "dist"
+    "build": "npm run build && npx esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/index.mjs && npx @aws-amplifygen3/adapter-nodejs build --entrypoint dist-server/index.mjs --route /api --static-dir dist",
+    "output_directory": ".amplify"
   },
   "spa_fallback": "/index.html"
 }

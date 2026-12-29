@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { confirmSignUp, resendSignUpCode, signIn, signOut, signUp } from 'aws-amplify/auth';
+import { getGen3Client, isGen3Configured } from '../cloud/gen3Client';
 import {
   Check,
   Cloud,
@@ -129,45 +129,50 @@ export default function RegistrationModal({
         schoolOrTown: schoolOrTown.trim() || undefined,
       });
 
-      // If user also provided a password & email while online, register in AWS Cognito
-      if (password && trimmedEmail && navigator.onLine && !isCloudSignedIn) {
-        const res = await signUp({
-          username: trimmedEmail,
+      // If user also provided a password & email while online and Gen 3 backend is configured, register via backend.auth
+      const gen3 = getGen3Client();
+      if (password && trimmedEmail && navigator.onLine && !isCloudSignedIn && gen3) {
+        const { data, error: signUpErr } = await gen3.auth.signUp.email({
+          email: trimmedEmail,
           password,
-          options: {
-            userAttributes: {
-              email: trimmedEmail,
-              name: trimmedName,
-            },
-          },
+          name: trimmedName,
         });
 
-        if (!res.isSignUpComplete && res.nextStep.signUpStep === 'CONFIRM_SIGN_UP') {
+        if (signUpErr) {
+          if (signUpErr.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
+            setError(
+              isSw
+                ? 'Barua pepe hii tayari ina akaunti. Jaribu kuingia (Sign In).'
+                : 'An account with this email already exists. Switch to Sign In to log in and sync.'
+            );
+          } else if (signUpErr.code === 'PASSWORD_TOO_SHORT') {
+            setError(
+              isSw
+                ? 'Nenosiri lazima liwe na angalau herufi 8.'
+                : 'Password must be at least 8 characters.'
+            );
+          } else {
+            setError(signUpErr.message || (isSw ? 'Usajili umeshindwa.' : 'Could not complete registration.'));
+          }
+          return;
+        }
+
+        if (!data?.session) {
           setInfo(
             isSw
-              ? `Tumetuma namba ya uthibitisho kwenda ${trimmedEmail}.`
-              : `We sent a 6-digit verification code to ${trimmedEmail}.`
+              ? `Tumetuma kiungo cha uthibitisho kwenda ${trimmedEmail}. Bonyeza kiungo hicho kisha uingie.`
+              : `We sent a verification link to ${trimmedEmail}. Open the link in your email, then sign in.`
           );
           setMode('verify');
           return;
         }
 
-        await signIn({ username: trimmedEmail, password });
         await onCloudSynced();
-      } else if (isCloudSignedIn && navigator.onLine) {
+      } else if (isCloudSignedIn && navigator.onLine && isGen3Configured()) {
         await onCloudSynced();
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not complete registration.';
-      if (/UsernameExistsException|already exists/i.test(msg)) {
-        setError(
-          isSw
-            ? 'Barua pepe hii tayari ina akaunti. Jaribu kuingia (Sign In).'
-            : 'An account with this email already exists. Switch to Sign In to log in and sync.'
-        );
-      } else {
-        setError(msg);
-      }
+      setError(err instanceof Error ? err.message : 'Could not complete registration.');
     } finally {
       setBusy(false);
     }
@@ -175,30 +180,44 @@ export default function RegistrationModal({
 
   async function handleVerifyCode(e: FormEvent) {
     e.preventDefault();
-    const code = verifyCode.trim();
     const trimmedEmail = email.trim();
-    if (!code) {
-      setError(isSw ? 'Weka namba ya uthibitisho.' : 'Enter the verification code from your email.');
+    const gen3 = getGen3Client();
+    if (!gen3) {
+      setError(isSw ? 'Huduma ya wingu haipatikani sasa.' : 'Cloud backend is not configured.');
       return;
     }
 
     setError('');
+    setInfo('');
     setBusy(true);
     try {
-      await confirmSignUp({ username: trimmedEmail, confirmationCode: code });
-      await signIn({ username: trimmedEmail, password });
-      await onSave({
-        displayName: displayName.trim() || trimmedEmail.split('@')[0],
-        email: trimmedEmail,
-        cloudLinked: true,
-        grade,
-        preferredLanguage,
-        avatar,
-        schoolOrTown: schoolOrTown.trim() || undefined,
-      });
-      await onCloudSynced();
+      if (password && trimmedEmail) {
+        const { data, error: signInErr } = await gen3.auth.signIn.email({
+          email: trimmedEmail,
+          password,
+        });
+        if (!signInErr && data?.session) {
+          await onSave({
+            displayName: displayName.trim() || trimmedEmail.split('@')[0],
+            email: trimmedEmail,
+            cloudLinked: true,
+            grade,
+            preferredLanguage,
+            avatar,
+            schoolOrTown: schoolOrTown.trim() || undefined,
+          });
+          await onCloudSynced();
+          return;
+        }
+      }
+      await gen3.auth.resendVerificationEmail({ email: trimmedEmail });
+      setInfo(
+        isSw
+          ? `Tumetuma tena kiungo cha uthibitisho kwenda ${trimmedEmail}.`
+          : `Verification email re-sent to ${trimmedEmail}. Click the link, then sign in.`
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification failed. Check the code and try again.');
+      setError(err instanceof Error ? err.message : 'Could not resend verification email.');
     } finally {
       setBusy(false);
     }
@@ -221,25 +240,47 @@ export default function RegistrationModal({
       );
       return;
     }
+    const gen3 = getGen3Client();
+    if (!gen3) {
+      setError(
+        isSw
+          ? 'Huduma ya wingu haijasanidiwa kwenye mazingira haya. Endelea kama mgeni.'
+          : 'Cloud backend is not configured yet. You can keep playing offline as a guest.'
+      );
+      return;
+    }
 
     setError('');
     setInfo('');
     setBusy(true);
     try {
-      const res = await signIn({ username: trimmedEmail, password });
-      if (!res.isSignedIn && res.nextStep.signInStep === 'CONFIRM_SIGN_UP') {
-        await resendSignUpCode({ username: trimmedEmail });
-        setInfo(
-          isSw
-            ? `Akaunti yako haijathibitishwa. Tumetuma namba mpya kwenda ${trimmedEmail}.`
-            : `Please verify your email first — we sent a new code to ${trimmedEmail}.`
-        );
-        setMode('verify');
+      const { error: signInErr } = await gen3.auth.signIn.email({
+        email: trimmedEmail,
+        password,
+      });
+      if (signInErr) {
+        if (signInErr.code === 'INVALID_EMAIL_OR_PASSWORD') {
+          setError(
+            isSw
+              ? 'Barua pepe au nenosiri si sahihi.'
+              : 'Incorrect email or password.'
+          );
+        } else if (/verify|EMAIL_NOT_VERIFIED/i.test(`${signInErr.code ?? ''} ${signInErr.message ?? ''}`)) {
+          await gen3.auth.resendVerificationEmail({ email: trimmedEmail });
+          setInfo(
+            isSw
+              ? `Akaunti yako haijathibitishwa. Tumetuma kiungo kipya kwenda ${trimmedEmail}.`
+              : `Please verify your email first — we sent a new link to ${trimmedEmail}.`
+          );
+          setMode('verify');
+        } else {
+          setError(signInErr.message || (isSw ? 'Kuingia kumeshindwa.' : 'Sign in failed.'));
+        }
         return;
       }
 
       // Do NOT overwrite the remote cloud profile with empty/default form values.
-      // Let onCloudSynced() pull the saved StudentProfile, gems, badges, and progress first.
+      // Let onCloudSynced() pull the saved profile, gems, badges, and progress first.
       await onCloudSynced();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed. Check your email and password.');
@@ -336,7 +377,7 @@ export default function RegistrationModal({
             <button
               type="button"
               className="secondary-button"
-              onClick={() => void resendSignUpCode({ username: email.trim() }).then(() => setInfo('New code sent!'))}
+              onClick={() => void getGen3Client()?.auth.resendVerificationEmail({ email: email.trim() }).then(() => setInfo(isSw ? 'Kiungo kipya kimetumwa!' : 'New verification link sent!'))}
             >
               Resend code
             </button>
@@ -394,7 +435,7 @@ export default function RegistrationModal({
                   <button type="button" onClick={() => void onCloudSynced()} disabled={busy}>
                     <RefreshCw size={13} /> Sync now
                   </button>
-                  <button type="button" onClick={() => void signOut()}>
+                  <button type="button" onClick={() => void getGen3Client()?.auth.signOut()}>
                     Sign out
                   </button>
                 </div>

@@ -3,6 +3,12 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  define: {
+    'import.meta.env.AMPLIFY_BACKEND_URL': JSON.stringify(process.env.AMPLIFY_BACKEND_URL ?? ''),
+    'import.meta.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY': JSON.stringify(
+      process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY ?? ''
+    ),
+  },
   plugins: [
     react(),
     VitePWA({
@@ -33,6 +39,16 @@ export default defineConfig({
         // the locally bundled music and images used by the game scenes.
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,avif,gif,mp3,ogg,wav,woff,woff2,ico}'],
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/rest\//],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) =>
+              url.pathname.startsWith('/api/') ||
+              url.pathname.startsWith('/auth/') ||
+              url.pathname.startsWith('/rest/'),
+            handler: 'NetworkOnly',
+          },
+        ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       }
     })

@@ -1,8 +1,10 @@
 node_modules
 dist
+dist-server
 .vite
 .DS_Store
 .amplify
+.secrets/
 amplify_outputs.json
 .env
 .env.*

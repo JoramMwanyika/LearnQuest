@@ -17,7 +17,7 @@ import {
   evaluateSafeArithmetic,
   extractNumericValue,
   validateDailyMathsBatch,
-} from '../../../amplify/functions/daily-maths-generator/validator';
+} from '../dailyMathsValidator';
 
 const TIERS: AdaptiveTier[] = ['gentle', 'standard', 'challenge'];
 const EXPECTED_OUTCOMES = [
