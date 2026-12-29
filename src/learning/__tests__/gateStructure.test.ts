@@ -1,4 +1,6 @@
+import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
+import { db, loadSeenQuestionIds } from '../../offline/db';
 import {
   buildQuestPackFromPool,
   getTierPoolsForIsland,
@@ -425,5 +427,17 @@ describe('Gate structure selection rules', () => {
         }
       }
     }
+  });
+
+  it('orders seen question IDs oldest-first by seenAt instead of alphabetically so recycling never repeats the same items', async () => {
+    const islandId = 'test-seen-order';
+    await db.seenQuestions.where('islandId').equals(islandId).delete();
+    await db.seenQuestions.bulkPut([
+      { key: `${islandId}:q-a`, islandId, tier: 'standard', questionId: 'q-a', seenAt: '2026-12-29T10:05:00.000Z' },
+      { key: `${islandId}:q-b`, islandId, tier: 'standard', questionId: 'q-b', seenAt: '2026-12-29T10:01:00.000Z' },
+      { key: `${islandId}:q-c`, islandId, tier: 'standard', questionId: 'q-c', seenAt: '2026-12-29T10:03:00.000Z' },
+    ]);
+    const ordered = [...(await loadSeenQuestionIds(islandId))];
+    expect(ordered).toEqual(['q-b', 'q-c', 'q-a']);
   });
 });

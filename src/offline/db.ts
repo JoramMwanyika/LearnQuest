@@ -269,6 +269,9 @@ export async function hasAdaptiveRecordKey(key: string): Promise<boolean> {
 
 export async function loadSeenQuestionIds(islandId: string): Promise<Set<string>> {
   const rows = await db.seenQuestions.where('islandId').equals(islandId).toArray();
+  // Sort oldest -> newest by seenAt so recycling always picks the least-recently-seen items
+  // instead of repeating alphabetically-first primary keys.
+  rows.sort((a, b) => a.seenAt.localeCompare(b.seenAt));
   return new Set(rows.map(r => r.questionId));
 }
 

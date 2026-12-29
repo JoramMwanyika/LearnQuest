@@ -855,12 +855,18 @@ export default function App() {
       }
       setPersistedSeenIds(prev => {
         const next = new Set(prev);
-        for (const qid of seenQuestionIdsInQuest) next.add(qid);
+        for (const qid of seenQuestionIdsInQuest) {
+          next.delete(qid);
+          next.add(qid);
+        }
         return next;
       });
       void loadSeenQuestionIds(selected.id).then(ids => setPersistedSeenIds(prev => {
-        const merged = new Set(prev);
-        for (const qid of ids) merged.add(qid);
+        const merged = new Set(ids);
+        for (const qid of prev) {
+          merged.delete(qid);
+          merged.add(qid);
+        }
         return merged;
       })).catch(() => undefined);
       if (subject === 'maths') {
@@ -1081,6 +1087,10 @@ export default function App() {
 
   function handleActivityMistake(activity: QuestActivityItem, nextWrongCount: number, customHint?: string) {
     setGuardianCombo(0);
+    setSeenQuestionIdsInQuest(prev => (prev.includes(activity.id) ? prev : [...prev, activity.id]));
+    if (selected) {
+      void markQuestionSeen(selected.id, adaptivePlanProfile.tier, activity.id);
+    }
     if (nextWrongCount === 1) {
       recordEffortAttempt(true, customHint);
       return;
@@ -1104,6 +1114,10 @@ export default function App() {
   function markCurrentActivityCorrect() {
     if (stepSolved || !activeActivity) return;
     setStepSolved(true);
+    setSeenQuestionIdsInQuest(prev => (prev.includes(activeActivity.id) ? prev : [...prev, activeActivity.id]));
+    if (selected) {
+      void markQuestionSeen(selected.id, adaptivePlanProfile.tier, activeActivity.id);
+    }
     const attemptsUsed = wrongAttemptsOnStep + 1;
     setWrongAttemptsOnStep(0);
     recordAdaptiveDecisionOnce({
@@ -1341,9 +1355,17 @@ export default function App() {
         updatedAt: new Date().toISOString(),
       };
       await updateQuestProgress(updated);
+      if (selected) {
+        for (const a of activeActivities) {
+          void markQuestionSeen(selected.id, adaptivePlanProfile.tier, a.id);
+        }
+      }
       setPersistedSeenIds(prev => {
         const next = new Set(prev);
-        for (const a of activeActivities) next.add(a.id);
+        for (const a of activeActivities) {
+          next.delete(a.id);
+          next.add(a.id);
+        }
         return next;
       });
       setActiveCheckpoint(nextCp);
@@ -2255,6 +2277,22 @@ export default function App() {
                   setShortInput('');
                   setStudyMode('revision');
                   setQuestionRound(r => r + 1);
+                  if (selected) {
+                    setPersistedSeenIds(prev => {
+                      const next = new Set(prev);
+                      for (const qid of seenQuestionIdsInQuest) {
+                        next.delete(qid);
+                        next.add(qid);
+                      }
+                      return next;
+                    });
+                    void loadSeenQuestionIds(selected.id)
+                      .then(ids => {
+                        setPersistedSeenIds(ids);
+                        setSeenIdsLoadedFor(selected.id);
+                      })
+                      .catch(() => undefined);
+                  }
                 }}
                 onNextIsland={
                   nextIslandOption
