@@ -4040,3 +4040,15 @@ body.lq-game-active .game-world-shell{
   background:#fef3c7 !important;
   color:#92400e !important;
 }
+.adaptive-streak-pill{
+  display:inline-flex;
+  align-items:center;
+  padding:3px 8px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  background:#f0f9ff;
+  color:#0369a1;
+  border:1px solid #bae6fd;
+  white-space:nowrap;
+}

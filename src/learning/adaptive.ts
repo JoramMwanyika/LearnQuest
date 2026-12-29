@@ -43,7 +43,7 @@ export interface AdaptiveSummary {
 }
 
 export const PROMOTE_TO_STANDARD_STREAK = 3;
-export const PROMOTE_TO_CHALLENGE_STREAK = 5;
+export const PROMOTE_TO_CHALLENGE_STREAK = 3;
 const EVIDENCE_LIMIT = 60;
 
 /**
@@ -52,7 +52,7 @@ const EVIDENCE_LIMIT = 60;
  * - 2 wrong tries on one activity (`!correct` or `failedByTwoMistakes`) => immediately `gentle`.
  * - Any miss or retry-assisted answer resets `firstTryStreak` to 0.
  * - From `gentle`, 3 consecutive correct FIRST-TRY answers => `standard` (resets streak to 0).
- * - From `standard`, 5 consecutive correct FIRST-TRY answers => `challenge`.
+ * - From `standard`, 3 consecutive correct FIRST-TRY answers => `challenge`.
  */
 export function transitionAdaptiveTier(params: {
   currentTier: AdaptiveTier;

@@ -2535,6 +2535,25 @@ export default function App() {
                     <b className={`adaptive-badge tier-${adaptiveProfile.tier}`}>
                       {getAdaptiveBadgeLabel(adaptiveProfile.tier, language === 'sw')}
                     </b>
+                    {adaptiveProfile.tier !== 'challenge' && (
+                      <span
+                        className="adaptive-streak-pill"
+                        title={
+                          language === 'sw'
+                            ? 'Majibu sahihi ya jaribio la kwanza mfululizo kupanda kiwango'
+                            : 'Consecutive first-try correct answers to level up'
+                        }
+                      >
+                        {adaptiveProfile.firstTryStreak}/3 →{' '}
+                        {adaptiveProfile.tier === 'gentle'
+                          ? language === 'sw'
+                            ? 'Kawaida'
+                            : 'Standard'
+                          : language === 'sw'
+                            ? 'Changamoto'
+                            : 'Challenge'}
+                      </span>
+                    )}
                   </div>
 
                   <h3>{activeActivityText?.prompt}</h3>

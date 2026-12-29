@@ -5,6 +5,11 @@ Category: `#social-good` · Built for the AWS "Amplify Your Ideas" hackathon wit
 - **Live app:** https://learnquest-final.amplify.app
 - **Preview environment:** https://preview-sjib--learnquest-final.amplify.app
 - **Demo Video:** https://youtu.be/_rn715UUY_A
+- **Screenshots:**
+  - World map: [docs/screenshots/world-map.png](docs/screenshots/world-map.png)
+  - Number Dock island: [docs/screenshots/number-dock-island.png](docs/screenshots/number-dock-island.png)
+  - Adaptive drop & streak pill: [docs/screenshots/adaptive-before-standard.png](docs/screenshots/adaptive-before-standard.png) · [docs/screenshots/adaptive-after-guided.png](docs/screenshots/adaptive-after-guided.png)
+  - Phone viewport (`390×844`): [docs/screenshots/phone-question-streak.png](docs/screenshots/phone-question-streak.png)
 
 LearnQuest is an offline-first, bilingual (English and Kiswahili) web game for Grade 7 Mathematics learners in Kenya. Learners sail between six themed islands, clear four checkpoint gates per island, and get real-time adaptive support even with no internet connection or AWS account.
 
@@ -22,7 +27,7 @@ Grade 7 learners in Kenya practising Mathematics at home or on shared, low-end A
 3. **Guardian Bridge** — 3 application questions (remove health segments and break the halfway shield).
 4. **Treasure Crate** — 5 mixed review questions (4/5 or better opens the crate for XP, gems, and a badge).
 
-**Adapt.** Two wrong answers on a question immediately drop the subject to **Guided** and swap remaining unanswered questions within the same gate and activity type to the easier tier. Three consecutive first-try correct answers promote **Guided → Standard**; five promote **Standard → Challenge**. Adaptive profiles and seen-question records persist in IndexedDB (Dexie v8). Checkpoint question IDs lock on start so reloading mid-checkpoint shows the exact same question; completing or replaying a checkpoint clears the lock so the next run serves different questions.
+**Adapt.** Two wrong answers on a question immediately drop the subject to **Guided** and swap remaining unanswered questions within the same gate and activity type to the easier tier. Three consecutive first-try correct answers promote **Guided → Standard**, and three consecutive first-try correct answers promote **Standard → Challenge**. Adaptive profiles and seen-question records persist in IndexedDB (Dexie v8). Checkpoint question IDs lock on start so reloading mid-checkpoint shows the exact same question; completing or replaying a checkpoint clears the lock so the next run serves different questions.
 
 **Kito.** An optional voice-first tutor built with the browser Web Speech API in English and Kiswahili. Signed-in learners on a deployed backend get **Amazon Bedrock** responses via the Hono server route (`POST /api/kito`). When offline, signed out, rate-limited (`429`), or unavailable (`503`), Kito shows a clear bilingual message and falls back to built-in math/date helpers, lesson hints, and a child-safety-filtered Wikipedia lookup (when online).
 
@@ -32,14 +37,14 @@ Grade 7 learners in Kenya practising Mathematics at home or on shared, low-end A
 
 | Part | Service | Status |
 | :--- | :--- | :--- |
-| Web app, hosting & API | AWS Amplify Gen 3 (`@aws-amplifygen3/adapter-nodejs`, React 18 + Vite 6 PWA + Hono `/api`) | In use |
+| Frontend hosting, web app & API | **AWS Amplify Gen 3** (`@aws-amplifygen3/adapter-nodejs`, React 18 + Vite 6 PWA + Hono `/api`) | In use |
 | Offline storage | Dexie 4 (IndexedDB schema v8) | In use |
 | Game engine | Phaser 3.90 (procedural island art & animations) | In use |
 | Service worker | Workbox (`vite-plugin-pwa`) — caches app shell/assets; `/api/`, `/auth/`, `/rest/` are `NetworkOnly` | In use |
 | Sign-in | Amplify Gen 3 built-in auth (`backend.auth`, email & password) | In use |
 | Data API & Database | Managed Postgres + Data API with row-level security (`migrations/`, `@aws-amplifygen3/backend-client-js`) | In use |
-| AI tutor | Hono route `POST /api/kito` + Amazon Bedrock integration `kito_ai` (`eu-north-1`, Claude Sonnet 4.5 / Nova Pro / Nova Lite fallback) | Wired (requires sign-in + Bedrock daily token quota) |
-| Bedrock Guardrail | `BEDROCK_GUARDRAIL_ID` env hook only | Not deployed |
+| AI tutor | Hono route `POST /api/kito` + Amazon Bedrock Converse API via `kito_ai` integration (`eu-north-1`). Primary: `eu.anthropic.claude-sonnet-4-5-20250929-v1:0` (Claude Sonnet 4.5); fallbacks: `eu.amazon.nova-pro-v1:0` (Amazon Nova Pro), `eu.amazon.nova-lite-v1:0` (Amazon Nova Lite). **Does not use Bedrock AgentCore.** | Wired (requires sign-in + Bedrock daily token quota) |
+| Bedrock Guardrail | `BEDROCK_GUARDRAIL_ID` env hook only (system-prompt safety rules active) | Not deployed |
 | Daily maths generator / S3 | Not ported to Gen 3 (no built-in cron or storage buckets) | Removed (cached Dexie fallback kept) |
 
 ```text
@@ -50,14 +55,16 @@ Browser (React 18 + Phaser 3 + Dexie v8 PWA)
    └── [optional, signed-in] POST /api/kito (Hono) ──► Amazon Bedrock (kito_ai integration)
 ```
 
-## Access and privacy model
+## Child safety, privacy & AI guardrails
 
-- **Local-only play:** Progress, profile, inventory, mastery, adaptive profiles, `seenQuestions`, and locked checkpoint/retry IDs stay in IndexedDB (`LearnQuestLocal`) on the device.
+- **Local-only play:** Progress, profile, inventory, mastery, adaptive profiles, `seenQuestions`, and locked checkpoint/retry IDs stay in IndexedDB (`LearnQuestLocal`) on the device. Learners can play immediately without an account or sharing personal data.
 - **Consent and privacy notice:** First-time registration shows a bilingual plain-language privacy notice and requires a parent/guardian consent checkbox before saving a child's name or email. *(Flagged for review against Kenya's Data Protection Act.)*
 - **Shared devices:** Signing out warns if there are unsynced items, then clears local learner data so one child's progress does not upload to the next child's account. Switching learners without signing out still shares the single local database.
 - **Cloud profile sync:** Fresh sign-in restores the remote `student_profiles` row before local defaults, and restores `players` inventory, `island_progress`, and `student_mastery`.
 - **Owner-scoped data:** Every table in `migrations/20261229151500_create_learnquest_tables.sql` (`student_profiles`, `players`, `progress_events`, `island_progress`, `student_mastery`, `kito_daily_usage`) enables RLS with `(select auth.uid()) = owner_id` policies and grants access **only** to `authenticated` (zero `anon` grants).
 - **Tamper-proof tutor quota:** `migrations/20261229165000_harden_kito_daily_usage.sql` revokes direct `INSERT`, `UPDATE`, and `DELETE` on `public.kito_daily_usage` from `authenticated` (verified `403 / 42501` on `preview`). Increments happen atomically via `public.consume_kito_quota(p_daily_limit)` (`SECURITY DEFINER`, `set search_path = ''`), so users cannot reset their own limit.
+- **AI safety rules & honest gap:** Kito's system prompt in `server/index.ts` enforces age-appropriate responses for Grades 7–9, refuses harmful topics (sexual content, violence, self-harm, drugs, bullying, illegal acts), and never asks for or repeats personal details (phone, address, school ID, password). Output is capped at `maxTokens: 280`. An **Amazon Bedrock Guardrail** resource is **not yet deployed** (`BEDROCK_GUARDRAIL_ID` env hook only).
+- **Accessibility:** Pinch-zoom is enabled in `index.html` (`viewport` does not set `user-scalable=no` or `maximum-scale=1.0`).
 
 ## Repository
 
@@ -85,7 +92,18 @@ docs/review/                    Teacher review CSV export (fraction-falls-kicd-r
 
 ## Built with the Amplify skill
 
-Logged in [docs/agent-toolkit-log.md](docs/agent-toolkit-log.md) (every `aws-amplify` v3 reference consulted and CLI command run during the Gen 3 migration and hardening).
+LearnQuest was migrated from Amplify Gen 2 to **AWS Amplify Gen 3** using the **`aws-amplify` v3 skill** from the AWS Agent Toolkit:
+
+```bash
+aws agent-toolkit add-skill --skill-name aws-amplify
+```
+
+Concrete decisions the skill guided (full command log in [docs/agent-toolkit-log.md](docs/agent-toolkit-log.md)):
+- **Backend capabilities (`backend-available.md`):** Confirmed Gen 3 has no built-in storage bucket commands, cron/EventBridge schedules, or `pg_cron`, so the unused daily generator and combat Lambda were intentionally dropped instead of mocked.
+- **Adding a backend to an existing app (`backend-add.md`):** Guided disabling fork-PR deployments on `preview` before adding the backend and restoring `spa_fallback`.
+- **Migrations & RLS (`backend-migrations-create.md`, `backend-auth-grants-rls.md`):** Timestamped `migrations/*.sql` files with `text` `owner_id` referencing `auth."user"(id)`, `(select auth.uid()) = owner_id` policies, explicit `authenticated`-only grants, and zero `anon` grants.
+- **Hosting & API (`getting-started.md`, `integration-aws.md`):** Built Vite static output + Hono `/api` entrypoint with `@aws-amplifygen3/adapter-nodejs` and connected Amazon Bedrock via `aws amplifygen3 integration connect bedrock --name kito_ai`.
+- **Free plan lifecycle (`backend-environments.md`):** Documented 7-day idle pause and `aws amplifygen3 backend resume`.
 
 ## Limits
 

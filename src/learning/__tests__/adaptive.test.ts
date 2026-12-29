@@ -66,7 +66,7 @@ describe('Adaptive Tier State Machine', () => {
     expect(promo.changed).toBe(true);
   });
 
-  it('requires 5 consecutive FIRST-TRY correct answers to promote standard -> challenge', () => {
+  it('requires 3 consecutive FIRST-TRY correct answers to promote standard -> challenge', () => {
     let tier: 'gentle' | 'standard' | 'challenge' = 'standard';
     let streak = 0;
 
@@ -95,7 +95,7 @@ describe('Adaptive Tier State Machine', () => {
   it('resets firstTryStreak on retry-assisted correct answer (attemptsUsed > 1)', () => {
     const r = transitionAdaptiveTier({
       currentTier: 'standard',
-      currentFirstTryStreak: 4,
+      currentFirstTryStreak: 2,
       correct: true,
       attemptsUsed: 2,
     });
