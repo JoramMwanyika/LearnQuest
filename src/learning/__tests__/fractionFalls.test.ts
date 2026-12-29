@@ -112,24 +112,40 @@ describe('Fraction Falls Content Quality & Phase 2 Invariants', () => {
         expect(item.explanation.trim().length, `${item.id} explanation`).toBeGreaterThan(5);
         expect(item.explanationSw.trim().length, `${item.id} explanationSw`).toBeGreaterThan(5);
 
-        expect(Array.isArray(item.options), `${item.id} options`).toBe(true);
-        expect(Array.isArray(item.optionsSw), `${item.id} optionsSw`).toBe(true);
-        expect(item.options!.length, `${item.id} option count`).toBeGreaterThanOrEqual(3);
-        expect(item.optionsSw!.length, `${item.id} optionsSw length`).toBe(item.options!.length);
+        if (item.kind === 'mcq') {
+          expect(Array.isArray(item.options), `${item.id} options`).toBe(true);
+          expect(Array.isArray(item.optionsSw), `${item.id} optionsSw`).toBe(true);
+          expect(item.options!.length, `${item.id} option count`).toBeGreaterThanOrEqual(3);
+          expect(item.optionsSw!.length, `${item.id} optionsSw length`).toBe(item.options!.length);
 
-        const uniqueEn = new Set(item.options!.map(o => o.trim().toLowerCase()));
-        expect(uniqueEn.size, `${item.id} duplicate EN options`).toBe(item.options!.length);
+          const uniqueEn = new Set(item.options!.map(o => o.trim().toLowerCase()));
+          expect(uniqueEn.size, `${item.id} duplicate EN options`).toBe(item.options!.length);
 
-        expect(typeof item.correctAnswer).toBe('number');
-        expect(item.correctAnswer!).toBeGreaterThanOrEqual(0);
-        expect(item.correctAnswer!).toBeLessThan(item.options!.length);
+          expect(typeof item.correctAnswer).toBe('number');
+          expect(item.correctAnswer!).toBeGreaterThanOrEqual(0);
+          expect(item.correctAnswer!).toBeLessThan(item.options!.length);
+        } else if (item.kind === 'order') {
+          expect(item.orderSteps!.length, `${item.id} orderSteps`).toBeGreaterThanOrEqual(3);
+          expect(item.orderStepsSw!.length, `${item.id} orderStepsSw`).toBe(item.orderSteps!.length);
+        } else if (item.kind === 'match') {
+          expect(item.matchPairs!.length, `${item.id} matchPairs`).toBeGreaterThanOrEqual(3);
+          for (const pair of item.matchPairs!) {
+            expect(pair.left.trim().length).toBeGreaterThan(0);
+            expect(pair.leftSw.trim().length).toBeGreaterThan(0);
+            expect(pair.right.trim().length).toBeGreaterThan(0);
+            expect(pair.rightSw.trim().length).toBeGreaterThan(0);
+          }
+        } else {
+          expect(item.acceptedAnswers!.length, `${item.id} acceptedAnswers`).toBeGreaterThanOrEqual(1);
+        }
       }
     }
   });
 
-  it('has a misconceptionId and short bilingual explanation for EVERY wrong option', () => {
+  it('has a misconceptionId and short bilingual explanation for EVERY wrong option on mcq items', () => {
     for (const tier of TIERS) {
       for (const item of FRACTION_FALLS_TIER_POOLS[tier]) {
+        if (item.kind !== 'mcq') continue;
         expect(item.wrongOptionFeedback, `${item.id} missing wrongOptionFeedback`).toBeDefined();
         for (let i = 0; i < item.options!.length; i += 1) {
           if (i === item.correctAnswer) continue;

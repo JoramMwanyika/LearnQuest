@@ -158,4 +158,55 @@ describe('Gate structure selection rules', () => {
     const interactive = pack.retryPool.filter(q => q.kind !== 'mcq').length;
     expect(interactive).toBeLessThanOrEqual(2);
   });
+
+  it('Fraction Falls meets all minimum pool sizes and holds strict gate structure across 5 consecutive quests × 3 tiers', () => {
+    const pools = getTierPoolsForIsland('maths', 'fraction-falls')!;
+    for (const tier of ['gentle', 'standard', 'challenge'] as const) {
+      const items = pools[tier];
+      expect(items.filter(i => i.checkpointId === 'trail-gate' && i.kind === 'mcq').length, `${tier} tg mcq`).toBeGreaterThanOrEqual(9);
+      expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'order').length, `${tier} pr order`).toBeGreaterThanOrEqual(3);
+      expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'match').length, `${tier} pr match`).toBeGreaterThanOrEqual(3);
+      expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'short-problem').length, `${tier} pr short`).toBeGreaterThanOrEqual(3);
+      expect(items.filter(i => i.checkpointId === 'guardian-bridge' && i.kind === 'mcq').length, `${tier} gb mcq`).toBeGreaterThanOrEqual(6);
+      expect(items.filter(i => i.checkpointId === 'guardian-bridge' && i.kind === 'short-problem').length, `${tier} gb short`).toBeGreaterThanOrEqual(3);
+      const crate = items.filter(i => i.checkpointId === 'final-crate');
+      expect(crate.length, `${tier} fc total`).toBeGreaterThanOrEqual(15);
+      expect(crate.filter(i => i.kind === 'mcq').length, `${tier} fc mcq`).toBeGreaterThanOrEqual(11);
+
+      const tgIds = new Set(items.filter(i => i.checkpointId === 'trail-gate').map(i => i.id));
+      const prIds = new Set(items.filter(i => i.checkpointId === 'puzzle-ruins').map(i => i.id));
+      const gbIds = new Set(items.filter(i => i.checkpointId === 'guardian-bridge').map(i => i.id));
+      const fcIds = new Set(crate.map(i => i.id));
+
+      const seen = new Set<string>();
+      for (let run = 0; run < 5; run += 1) {
+        const pack = buildQuestPackFromPool('maths', 'fraction-falls', [], {
+          targetTier: tier,
+          targetDifficulty: tier === 'gentle' ? 1 : tier === 'challenge' ? 4 : 2,
+          reviewObjectiveIds: [],
+          shuffleSeed: run,
+          seenQuestionIds: seen,
+        })!;
+        expect(pack.checkpoints['trail-gate'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'mcq']);
+        expect(pack.checkpoints['puzzle-ruins'].map(q => q.kind)).toEqual(['order', 'match', 'short-problem']);
+        expect(pack.checkpoints['guardian-bridge'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'short-problem']);
+        expect(pack.checkpoints['final-crate']).toHaveLength(5);
+        expect(pack.checkpoints['final-crate'].filter(q => q.kind !== 'mcq').length).toBeLessThanOrEqual(2);
+
+        for (const q of pack.checkpoints['trail-gate']) expect(tgIds.has(q.id)).toBe(true);
+        for (const q of pack.checkpoints['puzzle-ruins']) expect(prIds.has(q.id)).toBe(true);
+        for (const q of pack.checkpoints['guardian-bridge']) expect(gbIds.has(q.id)).toBe(true);
+        for (const q of pack.checkpoints['final-crate']) expect(fcIds.has(q.id)).toBe(true);
+
+        for (const q of [
+          ...pack.checkpoints['trail-gate'],
+          ...pack.checkpoints['puzzle-ruins'],
+          ...pack.checkpoints['guardian-bridge'],
+          ...pack.checkpoints['final-crate'],
+        ]) {
+          seen.add(q.id);
+        }
+      }
+    }
+  });
 });
