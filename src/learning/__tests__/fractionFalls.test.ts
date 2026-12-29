@@ -262,4 +262,15 @@ describe('Fraction Falls Content Quality & Phase 2 Invariants', () => {
     expect(correctOf('ff-c-10')).toBe(String(4 / (2 / 3)));
     expect(correctOf('ff-c-14')).toBe(String((24 * 3) / 8 + 24 / 3));
   });
+
+  it('contains zero squares or square-root (1.5) items anywhere in Fraction Falls', () => {
+    for (const tier of TIERS) {
+      for (const item of FRACTION_FALLS_TIER_POOLS[tier]) {
+        expect(item.subStrand ?? '', item.id).not.toMatch(/1\.5|Square/i);
+        expect(item.learningOutcome ?? '', item.id).not.toMatch(/^1\.5/);
+        expect(item.prompt, item.id).not.toMatch(/square root|√|\bsquared\b|²/i);
+        expect(item.promptSw, item.id).not.toMatch(/kipeuo|mraba|√|²/i);
+      }
+    }
+  });
 });
