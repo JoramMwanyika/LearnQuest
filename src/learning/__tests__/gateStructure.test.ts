@@ -278,4 +278,39 @@ describe('Gate structure selection rules', () => {
       }
     }
   });
+
+  it('Shape Shore meets all gate minimums and 5-consecutive-quests structure across 3 tiers', () => {
+    const pools = getTierPoolsForIsland('maths', 'shape-shore')!;
+    for (const tier of ['gentle', 'standard', 'challenge'] as const) {
+      const items = pools[tier];
+      expect(items.filter(i => i.checkpointId === 'trail-gate' && i.kind === 'mcq').length).toBeGreaterThanOrEqual(9);
+      expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'order').length).toBeGreaterThanOrEqual(3);
+      expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'match').length).toBeGreaterThanOrEqual(3);
+      expect(items.filter(i => i.checkpointId === 'puzzle-ruins' && i.kind === 'short-problem').length).toBeGreaterThanOrEqual(3);
+      expect(items.filter(i => i.checkpointId === 'guardian-bridge' && i.kind === 'mcq').length).toBeGreaterThanOrEqual(6);
+      expect(items.filter(i => i.checkpointId === 'guardian-bridge' && i.kind === 'short-problem').length).toBeGreaterThanOrEqual(3);
+      const crate = items.filter(i => i.checkpointId === 'final-crate');
+      expect(crate.length).toBeGreaterThanOrEqual(15);
+      expect(crate.filter(i => i.kind === 'mcq').length).toBeGreaterThanOrEqual(11);
+
+      const seen = new Set<string>();
+      for (let run = 0; run < 5; run += 1) {
+        const pack = buildQuestPackFromPool('maths', 'shape-shore', [], {
+          targetTier: tier,
+          targetDifficulty: tier === 'gentle' ? 1 : tier === 'challenge' ? 4 : 2,
+          reviewObjectiveIds: [],
+          shuffleSeed: run,
+          seenQuestionIds: seen,
+        })!;
+        expect(pack.checkpoints['trail-gate'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'mcq']);
+        expect(pack.checkpoints['puzzle-ruins'].map(q => q.kind)).toEqual(['order', 'match', 'short-problem']);
+        expect(pack.checkpoints['guardian-bridge'].map(q => q.kind)).toEqual(['mcq', 'mcq', 'short-problem']);
+        expect(pack.checkpoints['final-crate']).toHaveLength(5);
+        expect(pack.checkpoints['final-crate'].filter(q => q.kind !== 'mcq').length).toBeLessThanOrEqual(2);
+        for (const q of [...pack.checkpoints['trail-gate'], ...pack.checkpoints['puzzle-ruins'], ...pack.checkpoints['guardian-bridge'], ...pack.checkpoints['final-crate']]) {
+          seen.add(q.id);
+        }
+      }
+    }
+  });
 });
