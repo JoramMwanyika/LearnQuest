@@ -207,8 +207,9 @@ function buildOfflineConversationalReply(params: {
   context: KitoTutorContext;
   wasInterrupted: boolean;
   interruptedAtText?: string;
+  fallbackReason?: 'offline' | 'not-signed-in' | 'rate-limited' | 'error';
 }): KitoReply {
-  const { userText, history, context, wasInterrupted } = params;
+  const { userText, history, context, wasInterrupted, fallbackReason } = params;
   const clean = userText.trim();
   const lower = clean.toLowerCase();
   const sw = context.language === 'sw';
@@ -550,10 +551,24 @@ function buildOfflineConversationalReply(params: {
         )
       );
     }
+    if (fallbackReason === 'rate-limited') {
+      return makeReply(
+        sw
+          ? `${lead}Umefikia kikomo cha mazungumzo ya mtandaoni ya Kito leo! Bado naweza kukusaidia na dokezo la swali: ${coreHint}`
+          : `${lead}You've reached today's online Kito chat limit! I can still share the built-in hint for this topic: ${coreHint}`
+      );
+    }
+    if (fallbackReason === 'error') {
+      return makeReply(
+        sw
+          ? `${lead}Akili ya mtandaoni ya Kito inapumzika kidogo sasa hivi. Hili ndilo dokezo la kukusaidia: ${coreHint}`
+          : `${lead}Kito's cloud tutor is taking a short rest right now. Here's the built-in hint to keep you going: ${coreHint}`
+      );
+    }
     return makeReply(
       sw
-        ? `${lead}Swali zuri sana! Niko kwenye hali ya nje ya mtandao sasa hivi, kwa hiyo siwezi kujibu hilo kwa kina bado. Ingia kwenye LearnQuest Cloud ili nitumie akili yangu kamili ya Claude, au niulize kuhusu ${island.lessonTitle}, hesabu, au mada nyingine!`
-        : `${lead}That's a great question! I'm running in offline mode right now, so I don't want to guess or give you a weird answer. Sign in to LearnQuest Cloud to wake up my full Claude brain, or ask me about ${island.lessonTitle} or a math problem!`
+        ? `${lead}Swali zuri sana! Niko kwenye hali ya nje ya mtandao sasa hivi, kwa hiyo siwezi kujibu hilo kwa kina bado. Ingia kwenye LearnQuest Cloud ili nitumie akili yangu ya mtandaoni, au niulize kuhusu ${island.lessonTitle}, hesabu, au mada nyingine!`
+        : `${lead}That's a great question! I'm running in offline mode right now, so I don't want to guess or give you a weird answer. Sign in to LearnQuest Cloud to wake up my online tutor, or ask me about ${island.lessonTitle} or a math problem!`
     );
   }
 
@@ -593,15 +608,17 @@ export async function generateKitoReply(params: {
   const { userText, history, context, wasInterrupted, interruptedAtText, signal } = params;
   const endpoint = import.meta.env.VITE_AI_TUTOR_ENDPOINT as string | undefined;
 
-  // Priority 1: Amplify Gen 2 Amazon Bedrock (Claude) query when signed in and deployed
+  // Priority 1: Amplify Gen 3 Amazon Bedrock query when signed in and deployed
+  let bedrockFallbackReason: 'offline' | 'not-signed-in' | 'rate-limited' | 'error' | undefined;
   if (navigator.onLine && !isStopOrPauseCommand(userText)) {
-    const { reply: bedrockReply } = await askKitoBedrock({
+    const { reply: bedrockReply, reason } = await askKitoBedrock({
       userText,
       history,
       context,
       wasInterrupted,
       signal,
     });
+    bedrockFallbackReason = reason;
     if (bedrockReply) {
       return {
         text: bedrockReply,
@@ -609,6 +626,8 @@ export async function generateKitoReply(params: {
         source: 'ai-live',
       };
     }
+  } else if (!navigator.onLine) {
+    bedrockFallbackReason = 'offline';
   }
 
   // Priority 2: Optional custom HTTP LLM endpoint (e.g. API Gateway / Function URL)
@@ -714,5 +733,6 @@ export async function generateKitoReply(params: {
     context,
     wasInterrupted,
     interruptedAtText,
+    fallbackReason: bedrockFallbackReason,
   });
 }

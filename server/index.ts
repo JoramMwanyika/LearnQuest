@@ -197,6 +197,44 @@ async function verifyBearerToken(authHeader: string | undefined): Promise<Verifi
   }
 }
 
+async function consumePersistentDailyQuota(
+  authHeader: string,
+  userId: string
+): Promise<{ allowed: boolean; reason?: string }> {
+  const backendUrl = (process.env.AMPLIFY_BACKEND_URL ?? '').replace(/\/+$/, '');
+  const publishableKey = process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY ?? '';
+  if (!backendUrl || !publishableKey) {
+    return checkKitoRateLimit(userId);
+  }
+  try {
+    const res = await fetch(`${backendUrl}/rest/rpc/consume_kito_quota`, {
+      method: 'POST',
+      headers: {
+        apikey: publishableKey,
+        authorization: authHeader,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ p_daily_limit: MAX_CALLS_PER_DAY }),
+    });
+    if (!res.ok) {
+      // Fall back to in-memory limiter only if RPC isn't available yet (e.g. before migration applies)
+      console.warn('[Kito API] consume_kito_quota RPC status:', res.status);
+      return checkKitoRateLimit(userId);
+    }
+    const allowed = (await res.json()) as boolean;
+    if (allowed === false) {
+      return {
+        allowed: false,
+        reason: `Daily tutor limit reached (${MAX_CALLS_PER_DAY}/day). Come back tomorrow!`,
+      };
+    }
+    return { allowed: true };
+  } catch (err) {
+    console.warn('[Kito API] consume_kito_quota RPC failed:', err instanceof Error ? err.message : String(err));
+    return checkKitoRateLimit(userId);
+  }
+}
+
 export const app = new Hono();
 
 app.get('/api/health', c =>
@@ -204,12 +242,13 @@ app.get('/api/health', c =>
 );
 
 app.post('/api/kito', async c => {
-  const user = await verifyBearerToken(c.req.header('authorization'));
-  if (!user) {
+  const authHeader = c.req.header('authorization');
+  const user = await verifyBearerToken(authHeader);
+  if (!user || !authHeader) {
     return c.json({ error: 'Authentication required to talk to Kito.' }, 401);
   }
 
-  const rate = checkKitoRateLimit(user.id);
+  const rate = await consumePersistentDailyQuota(authHeader, user.id);
   if (!rate.allowed) {
     return c.json({ error: rate.reason, rateLimited: true }, 429);
   }

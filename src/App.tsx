@@ -2185,7 +2185,9 @@ export default function App() {
                     if (playMode === 'island') {
                       triggerAction('board');
                     } else {
-                      const nextIsl = islands.find(i => (i.requiredXp <= stats.xp || i.requiredXp === 0) && i.id !== activePlayIsland.id) ?? islands[0];
+                      const unlocked = islands.filter(i => i.requiredXp <= stats.xp || i.requiredXp === 0);
+                      const currentIdx = unlocked.findIndex(i => i.id === activePlayIsland.id);
+                      const nextIsl = unlocked[(currentIdx + 1) % unlocked.length] ?? islands[0];
                       triggerFlyTo(nextIsl, false);
                     }
                   }}
