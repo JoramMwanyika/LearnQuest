@@ -169,7 +169,8 @@ describe('Daily Bedrock maths validator (local only)', () => {
     expect(extractNumericValue('3/4')).toBeCloseTo(0.75);
     expect(extractNumericValue('1 1/2')).toBeCloseTo(1.5);
     expect(extractNumericValue('0.75')).toBeCloseTo(0.75);
-    expect(extractNumericValue('75%')).toBe(75);
+    expect(extractNumericValue('75%')).toBeCloseTo(0.75);
+    expect(extractNumericValue('75%')).toBeCloseTo(extractNumericValue('0.75')!);
   });
 
   it('publishes verified items and holds unverifiable or mismatched items for review', () => {

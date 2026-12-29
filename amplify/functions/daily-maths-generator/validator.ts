@@ -141,7 +141,13 @@ export function extractNumericValue(optionText: string): number | null {
     if (den === 0) return null;
     return num / den;
   }
-  // Decimal, integer, or percentage (percentage kept as its numeric figure, e.g. "75%" -> 75)
+  // Percentage e.g. "75%" -> 0.75 so it equals 3/4 and 0.75
+  const pct = cleaned.match(/^(-?\d+(?:\.\d+)?)\s*%$/);
+  if (pct) {
+    const num = Number(pct[1]) / 100;
+    return Number.isFinite(num) ? num : null;
+  }
+  // Decimal or integer
   const match = cleaned.match(/-?\d+(?:\.\d+)?/);
   if (!match) return null;
   const num = Number(match[0]);

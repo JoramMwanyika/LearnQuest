@@ -112,4 +112,27 @@ describe('All 6 Grade 7 Mathematics islands: bespoke art, gate variety, and 3-ti
       expect(swap.activity, id).not.toBeNull();
     }
   });
+
+  it('rebuilding a checkpoint mid-run returns the exact same question at the saved step', () => {
+    const beforeReload = buildQuestPackFromPool('maths', 'fraction-falls', [], {
+      targetTier: 'standard',
+      targetDifficulty: 2,
+      reviewObjectiveIds: [],
+      shuffleSeed: 0,
+      seenQuestionIds: new Set(),
+    });
+    const afterReload = buildQuestPackFromPool('maths', 'fraction-falls', [], {
+      targetTier: 'standard',
+      targetDifficulty: 2,
+      reviewObjectiveIds: [],
+      shuffleSeed: 0,
+      seenQuestionIds: new Set(),
+    });
+    expect(afterReload!.checkpoints['trail-gate'][1].id).toBe(
+      beforeReload!.checkpoints['trail-gate'][1].id
+    );
+    expect(afterReload!.checkpoints['trail-gate'][1].prompt).toBe(
+      beforeReload!.checkpoints['trail-gate'][1].prompt
+    );
+  });
 });

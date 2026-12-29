@@ -506,16 +506,20 @@ export default function App() {
     setFailedCrateIds([]);
     setSeenQuestionIdsInQuest(existingQuest?.seenQuestionIds ?? []);
     setLockedRetryActivities(null);
-    // Load persisted seen-question IDs so new quests avoid repeats, and check for cached/live daily Bedrock batch
-    if (selected) {
-      void loadSeenQuestionIds(selected.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
-      if (subject === 'maths') {
-        void fetchAndCacheDailyMathsBatch(selected.id)
-          .then(items => { if (items.length > 0) setDailyBatchItems(items); })
-          .catch(() => undefined);
-      } else {
-        setDailyBatchItems([]);
-      }
+    // Load persisted seen-question IDs only when starting fresh (step 0) so mid-checkpoint reloads
+    // keep the exact same question order and show the same question.
+    const resumingMidCheckpoint = Boolean(existingQuest && !existingQuest.crateOpened && (existingQuest.checkpointStep ?? 0) > 0);
+    if (resumingMidCheckpoint) {
+      setPersistedSeenIds(new Set());
+    } else {
+      void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+    }
+    if (subject === 'maths') {
+      void fetchAndCacheDailyMathsBatch(island.id)
+        .then(items => { if (items.length > 0) setDailyBatchItems(items); })
+        .catch(() => undefined);
+    } else {
+      setDailyBatchItems([]);
     }
     setShortInput('');
     setCrateReady(Boolean(existingQuest?.crateOpened));
@@ -867,16 +871,20 @@ export default function App() {
     setFailedCrateIds([]);
     setSeenQuestionIdsInQuest(existingQuest?.seenQuestionIds ?? []);
     setLockedRetryActivities(null);
-    // Load persisted seen-question IDs so new quests avoid repeats, and check for cached/live daily Bedrock batch
-    if (selected) {
-      void loadSeenQuestionIds(selected.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
-      if (subject === 'maths') {
-        void fetchAndCacheDailyMathsBatch(selected.id)
-          .then(items => { if (items.length > 0) setDailyBatchItems(items); })
-          .catch(() => undefined);
-      } else {
-        setDailyBatchItems([]);
-      }
+    // Load persisted seen-question IDs only when starting fresh (step 0) so mid-checkpoint reloads
+    // keep the exact same question order and show the same question.
+    const resumingMidCp = Boolean(resumeSameActive && (existingQuest.checkpointStep ?? 0) > 0);
+    if (resumingMidCp) {
+      setPersistedSeenIds(new Set());
+    } else {
+      void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+    }
+    if (subject === 'maths') {
+      void fetchAndCacheDailyMathsBatch(island.id)
+        .then(items => { if (items.length > 0) setDailyBatchItems(items); })
+        .catch(() => undefined);
+    } else {
+      setDailyBatchItems([]);
     }
     setShortInput('');
     if (checkpointId === 'guardian-bridge') {
