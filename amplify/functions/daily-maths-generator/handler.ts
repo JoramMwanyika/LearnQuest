@@ -56,7 +56,7 @@ async function putJsonToS3(bucketName: string, key: string, payload: unknown): P
 }
 
 export async function handler(event: DailyBatchEvent = {}) {
-  const enabled = (process.env.DAILY_GEN_ENABLED ?? 'true').toLowerCase() !== 'false';
+  const enabled = (process.env.DAILY_GEN_ENABLED ?? 'false').toLowerCase() === 'true';
   const region = process.env.BEDROCK_REGION || process.env.AWS_REGION || 'eu-north-1';
   const modelId = process.env.BEDROCK_MODEL_ID || 'eu.anthropic.claude-sonnet-4-5-20250929-v1:0';
   const fallbackModelId = process.env.BEDROCK_FALLBACK_MODEL_ID || 'eu.amazon.nova-pro-v1:0';

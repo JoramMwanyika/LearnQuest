@@ -1,6 +1,10 @@
 import type { QuestActivityItem, QuestMatchPair } from './discoveryHarbourQuest';
 import type { AdaptiveTier } from './adaptive';
 import type { QuestCheckpointId } from '../types';
+import { GENERATED_SHAPE_SHORE_TIER_POOLS } from './generators/shapeShoreGenerator';
+import { GENERATED_DATA_DUNES_TIER_POOLS } from './generators/dataDunesGenerator';
+import { GENERATED_RATIO_REEF_TIER_POOLS } from './generators/ratioReefGenerator';
+import { GENERATED_ALGEBRA_ATOLL_TIER_POOLS } from './generators/algebraAtollGenerator';
 
 /**
  * Rich, gate-staged, multi-format (`mcq`, `order`, `match`, `short-problem`)
@@ -754,26 +758,43 @@ function buildAlgebraAtoll(tier: AdaptiveTier): QuestActivityItem[] {
   ];
 }
 
+function padToMinimumWithUnique(
+  authored: QuestActivityItem[],
+  generated: QuestActivityItem[],
+  minCount = 24
+): QuestActivityItem[] {
+  const out = [...authored];
+  const usedPrompts = new Set(out.map(q => q.prompt.trim().toLowerCase()));
+  for (const cand of generated) {
+    if (out.length >= minCount) break;
+    const key = cand.prompt.trim().toLowerCase();
+    if (usedPrompts.has(key)) continue;
+    usedPrompts.add(key);
+    out.push({ ...cand, checkpointId: 'final-crate' });
+  }
+  return out;
+}
+
 export const SHAPE_SHORE_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: buildShapeShore('gentle'),
-  standard: buildShapeShore('standard'),
-  challenge: buildShapeShore('challenge'),
+  gentle: padToMinimumWithUnique(buildShapeShore('gentle'), GENERATED_SHAPE_SHORE_TIER_POOLS.gentle, 24),
+  standard: padToMinimumWithUnique(buildShapeShore('standard'), GENERATED_SHAPE_SHORE_TIER_POOLS.standard, 24),
+  challenge: padToMinimumWithUnique(buildShapeShore('challenge'), GENERATED_SHAPE_SHORE_TIER_POOLS.challenge, 24),
 };
 
 export const DATA_DUNES_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: buildDataDunes('gentle'),
-  standard: buildDataDunes('standard'),
-  challenge: buildDataDunes('challenge'),
+  gentle: padToMinimumWithUnique(buildDataDunes('gentle'), GENERATED_DATA_DUNES_TIER_POOLS.gentle, 24),
+  standard: padToMinimumWithUnique(buildDataDunes('standard'), GENERATED_DATA_DUNES_TIER_POOLS.standard, 24),
+  challenge: padToMinimumWithUnique(buildDataDunes('challenge'), GENERATED_DATA_DUNES_TIER_POOLS.challenge, 24),
 };
 
 export const RATIO_REEF_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: buildRatioReef('gentle'),
-  standard: buildRatioReef('standard'),
-  challenge: buildRatioReef('challenge'),
+  gentle: padToMinimumWithUnique(buildRatioReef('gentle'), GENERATED_RATIO_REEF_TIER_POOLS.gentle, 24),
+  standard: padToMinimumWithUnique(buildRatioReef('standard'), GENERATED_RATIO_REEF_TIER_POOLS.standard, 24),
+  challenge: padToMinimumWithUnique(buildRatioReef('challenge'), GENERATED_RATIO_REEF_TIER_POOLS.challenge, 24),
 };
 
 export const ALGEBRA_ATOLL_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> = {
-  gentle: buildAlgebraAtoll('gentle'),
-  standard: buildAlgebraAtoll('standard'),
-  challenge: buildAlgebraAtoll('challenge'),
+  gentle: padToMinimumWithUnique(buildAlgebraAtoll('gentle'), GENERATED_ALGEBRA_ATOLL_TIER_POOLS.gentle, 24),
+  standard: padToMinimumWithUnique(buildAlgebraAtoll('standard'), GENERATED_ALGEBRA_ATOLL_TIER_POOLS.standard, 24),
+  challenge: padToMinimumWithUnique(buildAlgebraAtoll('challenge'), GENERATED_ALGEBRA_ATOLL_TIER_POOLS.challenge, 24),
 };

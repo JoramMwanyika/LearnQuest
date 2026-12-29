@@ -189,12 +189,14 @@ describe('Daily Bedrock maths validator (local only)', () => {
     const outcome = validateDailyMathsBatch([
       { ...base, id: 'ok-1', verificationExpr: '12 + 5 * 4', expectedNumericAnswer: 32 },
       { ...base, id: 'bad-math', prompt: 'Calculate 12 + 6 × 4.', verificationExpr: '12 + 6 * 4', expectedNumericAnswer: 99 },
+      { ...base, id: 'wrong-marked-41', prompt: 'Calculate 40 + 2.', options: ['41', '42', '43'], optionsSw: ['41', '42', '43'], correctAnswer: 0, verificationExpr: '40 + 2', expectedNumericAnswer: 42 },
+      { ...base, id: 'dup-numeric', prompt: 'Calculate 2 + 2.', options: ['4', '4.0', '5'], optionsSw: ['4', '4.0', '5'], correctAnswer: 0, verificationExpr: '2 + 2', expectedNumericAnswer: 4 },
       { ...base, id: 'unverifiable', prompt: 'Name a prime factor concept.' },
       { ...base, id: 'bad-strand', prompt: 'Unknown strand item', subStrand: '9.9 Fake' },
     ]);
 
     expect(outcome.published.map(p => p.id)).toEqual(['ok-1']);
-    expect(outcome.pendingReview.map(p => p.item.id)).toEqual(['bad-math', 'unverifiable']);
-    expect(outcome.rejected.map(r => r.item.id)).toEqual(['bad-strand']);
+    expect(outcome.pendingReview.map(p => p.item.id)).toEqual(['unverifiable']);
+    expect(outcome.rejected.map(r => r.item.id)).toEqual(['bad-math', 'wrong-marked-41', 'dup-numeric', 'bad-strand']);
   });
 });

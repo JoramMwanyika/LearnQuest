@@ -1,13 +1,11 @@
 /**
- * LOCAL-ONLY validator & batch generator for daily Amazon Bedrock maths questions.
+ * Validator & numeric-choice builder for daily Amazon Bedrock maths questions.
  *
- * IMPORTANT:
- * - NOT registered in amplify/backend.ts — zero AWS resources are created or deployed.
+ * - Registered in amplify/backend.ts with DAILY_GEN_ENABLED="false" by default.
  * - Sends NO learner data to Bedrock.
- * - Never puts AWS credentials in the frontend app.
- * - Every published item MUST pass schema check, allowed KICD 2021 draft sub-strand check,
- *   deduplication check, and code-based numeric answer verification.
- * - Anything unverifiable is routed to `pendingReview` instead of `published`.
+ * - Code calculates answers and verifies the marked choice against the computed result.
+ * - Any item with mismatched answers (e.g. "40 + 2" marked as 41) or duplicate values
+ *   is REJECTED cleanly.
  */
 
 export const ALLOWED_2021_SUB_STRANDS = new Set<string>([
@@ -124,6 +122,33 @@ export function evaluateSafeArithmetic(expr: string): number | null {
   return result;
 }
 
+export function extractNumericValue(optionText: string): number | null {
+  const cleaned = optionText.replace(/,/g, '').trim();
+  const match = cleaned.match(/-?\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const num = Number(match[0]);
+  return Number.isFinite(num) ? num : null;
+}
+
+/**
+ * Code-calculated MCQ option builder: evaluates the arithmetic expression safely
+ * and constructs 3 guaranteed-unique choices with the exact computed answer at index 0.
+ */
+export function buildVerifiedNumericMcq(
+  verificationExpr: string,
+  unitSuffix = ''
+): { options: string[]; correctAnswer: number; expectedNumericAnswer: number } | null {
+  const computed = evaluateSafeArithmetic(verificationExpr);
+  if (computed === null) return null;
+  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2))));
+  const suffix = unitSuffix ? ` ${unitSuffix}` : '';
+  const correct = `${fmt(computed)}${suffix}`;
+  const d1 = `${fmt(computed + 1)}${suffix}`;
+  const d2 = `${fmt(Math.max(0, computed - 2))}${suffix}`;
+  const choices = [correct, d1, d2 === correct ? `${fmt(computed + 3)}${suffix}` : d2];
+  return { options: choices, correctAnswer: 0, expectedNumericAnswer: computed };
+}
+
 export function validateDailyMathsBatch(
   candidates: DailyMathsQuestionCandidate[],
   existingPromptHashes: Set<string> = new Set()
@@ -165,6 +190,11 @@ export function validateDailyMathsBatch(
       rejected.push({ item, reason: 'Duplicate option values' });
       continue;
     }
+    const numericOpts = item.options.map(o => extractNumericValue(o));
+    if (numericOpts.every(n => n !== null) && new Set(numericOpts).size !== numericOpts.length) {
+      rejected.push({ item, reason: 'Duplicate numeric option values' });
+      continue;
+    }
     const promptKey = item.prompt.trim().toLowerCase();
     if (seen.has(promptKey)) {
       rejected.push({ item, reason: 'Duplicate prompt' });
@@ -182,9 +212,18 @@ export function validateDailyMathsBatch(
 
     const computed = evaluateSafeArithmetic(item.verificationExpr);
     if (computed === null || Math.abs(computed - item.expectedNumericAnswer) > 1e-6) {
-      pendingReview.push({
+      rejected.push({
         item,
-        reason: `Calculated answer (${computed}) does not match claimed answer (${item.expectedNumericAnswer}).`,
+        reason: `Calculated answer (${computed}) does not match expectedNumericAnswer (${item.expectedNumericAnswer}).`,
+      });
+      continue;
+    }
+
+    const markedNumeric = extractNumericValue(item.options[item.correctAnswer]);
+    if (markedNumeric !== null && Math.abs(markedNumeric - computed) > 1e-6) {
+      rejected.push({
+        item,
+        reason: `Marked choice "${item.options[item.correctAnswer]}" does not match calculated answer (${computed}).`,
       });
       continue;
     }

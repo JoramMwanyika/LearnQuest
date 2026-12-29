@@ -38,12 +38,26 @@ describe('All 6 Grade 7 Mathematics islands: bespoke art, gate variety, and 3-ti
 
       for (const tier of ['gentle', 'standard', 'challenge'] as const) {
         const items = pools![tier];
-        expect(items.length, `${id}/${tier}`).toBeGreaterThanOrEqual(14);
+        expect(items.length, `${id}/${tier} needs >= 24 (14 quest + 2x5 retries)`).toBeGreaterThanOrEqual(24);
         const kinds = new Set(items.map(i => i.kind));
         expect(kinds.has('mcq'), `${id}/${tier} mcq`).toBe(true);
         expect(kinds.has('order'), `${id}/${tier} order`).toBe(true);
         expect(kinds.has('match'), `${id}/${tier} match`).toBe(true);
         expect(kinds.has('short-problem'), `${id}/${tier} short-problem`).toBe(true);
+
+        // Every wrong choice & every typed/ordering/matching item must have EN and SW hints
+        for (const q of items) {
+          expect(q.hint?.trim().length, `${q.id} hint`).toBeGreaterThan(0);
+          expect(q.hintSw?.trim().length, `${q.id} hintSw`).toBeGreaterThan(0);
+          if (q.kind === 'mcq' && q.options) {
+            for (let oi = 0; oi < q.options.length; oi += 1) {
+              if (oi === q.correctAnswer) continue;
+              const fb = q.wrongOptionFeedback?.[oi];
+              expect(fb?.explanation?.trim().length, `${q.id} opt ${oi} en hint`).toBeGreaterThan(0);
+              expect(fb?.explanationSw?.trim().length, `${q.id} opt ${oi} sw hint`).toBeGreaterThan(0);
+            }
+          }
+        }
 
         const gates = new Set(items.map(i => i.checkpointId));
         expect(gates.has('trail-gate')).toBe(true);

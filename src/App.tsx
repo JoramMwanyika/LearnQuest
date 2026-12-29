@@ -20,7 +20,9 @@ import {
   loadAllMastery,
   loadAllQuestProgress,
   loadInventory,
+  loadSeenQuestionIds,
   loadUserProfile,
+  markQuestionSeen,
   resetLocalProgress,
   saveAdaptiveProfile,
   saveBattleResult,
@@ -31,6 +33,7 @@ import {
   seedLocalLessons,
 } from './offline/db';
 import { syncPendingProgress } from './cloud/sync';
+import { fetchAndCacheDailyMathsBatch } from './cloud/dailyMathsClient';
 import type { CurriculumQuestion, Island, IslandQuestProgress, Language, LearningMode, LocalUserProfile, PlayerInventoryState, PostBattleSummary, QuestCheckpointId, StudentMasteryRecord, SubjectId } from './types';
 import { computeLevelFromXp } from './game/combat/PlayerCombat';
 import { SHIELD_REGISTRY, WEAPON_REGISTRY } from './game/combat/WeaponSystem';
@@ -179,6 +182,8 @@ export default function App() {
   const [crateRetryRound, setCrateRetryRound] = useState(0);
   const [failedCrateIds, setFailedCrateIds] = useState<string[]>([]);
   const [seenQuestionIdsInQuest, setSeenQuestionIdsInQuest] = useState<string[]>([]);
+  const [persistedSeenIds, setPersistedSeenIds] = useState<Set<string>>(() => new Set());
+  const [dailyBatchItems, setDailyBatchItems] = useState<QuestActivityItem[]>([]);
   const [lockedRetryActivities, setLockedRetryActivities] = useState<QuestActivityItem[] | null>(null);
   const [shortInput, setShortInput] = useState('');
   const [crateFailedSummary, setCrateFailedSummary] = useState<string[] | null>(null);
@@ -501,6 +506,15 @@ export default function App() {
     setFailedCrateIds([]);
     setSeenQuestionIdsInQuest(existingQuest?.seenQuestionIds ?? []);
     setLockedRetryActivities(null);
+    // Load persisted seen-question IDs so new quests avoid repeats, and check for cached/live daily Bedrock batch
+    void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+    if (subject === 'maths') {
+      void fetchAndCacheDailyMathsBatch(island.id)
+        .then(items => { if (items.length > 0) setDailyBatchItems(items); })
+        .catch(() => undefined);
+    } else {
+      setDailyBatchItems([]);
+    }
     setShortInput('');
     setCrateReady(Boolean(existingQuest?.crateOpened));
     setHint('');
@@ -673,9 +687,10 @@ export default function App() {
       reviewObjectiveIds: getReviewObjectiveIds(adaptivePlanProfile),
       shuffleSeed: crateRetryRound + questionRound,
       excludeCrateIds: failedCrateIds,
+      seenQuestionIds: persistedSeenIds,
     }) : null),
     // NOTE: intentionally exclude `seenQuestionIdsInQuest` so tapping an option never re-shuffles the active quest!
-    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound, failedCrateIds]
+    [selected, subject, fullIslandPool, adaptivePlanProfile, crateRetryRound, questionRound, failedCrateIds, persistedSeenIds]
   );
 
   // If the learner reloaded mid-retry, reconstruct the locked 5 retry items from Dexie IDs
@@ -773,6 +788,15 @@ export default function App() {
     setFailedCrateIds([]);
     setSeenQuestionIdsInQuest([]);
     setLockedRetryActivities(null);
+    // Load persisted seen-question IDs so new quests avoid repeats, and check for cached/live daily Bedrock batch
+    void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+    if (subject === 'maths') {
+      void fetchAndCacheDailyMathsBatch(island.id)
+        .then(items => { if (items.length > 0) setDailyBatchItems(items); })
+        .catch(() => undefined);
+    } else {
+      setDailyBatchItems([]);
+    }
     setShortInput('');
     setActivityOverrides({});
     if (id === 'guardian-bridge') {
@@ -838,6 +862,15 @@ export default function App() {
     setFailedCrateIds([]);
     setSeenQuestionIdsInQuest(existingQuest?.seenQuestionIds ?? []);
     setLockedRetryActivities(null);
+    // Load persisted seen-question IDs so new quests avoid repeats, and check for cached/live daily Bedrock batch
+    void loadSeenQuestionIds(island.id).then(ids => setPersistedSeenIds(ids)).catch(() => undefined);
+    if (subject === 'maths') {
+      void fetchAndCacheDailyMathsBatch(island.id)
+        .then(items => { if (items.length > 0) setDailyBatchItems(items); })
+        .catch(() => undefined);
+    } else {
+      setDailyBatchItems([]);
+    }
     setShortInput('');
     if (checkpointId === 'guardian-bridge') {
       setGuardianHits(resumeSameActive ? existingQuest.checkpointCorrect ?? 0 : 0);
@@ -1016,6 +1049,9 @@ export default function App() {
     if (!activeActivity || stepSolved || wrongAttemptsOnStep >= 2) return;
     setAnswer(i);
     setSeenQuestionIdsInQuest(prev => (prev.includes(activeActivity.id) ? prev : [...prev, activeActivity.id]));
+    if (selected) {
+      void markQuestionSeen(selected.id, adaptivePlanProfile.tier, activeActivity.id);
+    }
     if (i === activeActivity.correctAnswer) {
       markCurrentActivityCorrect();
     } else {
@@ -2234,6 +2270,24 @@ export default function App() {
                     )}
                   </div>
                 </div>
+
+                {/* Draft curriculum review notice */}
+                {activeActivity?.reviewStatus === 'draft-kicd-review' && (
+                  <div
+                    className="draft-review-badge"
+                    style={{
+                      fontSize: '0.72rem',
+                      opacity: 0.78,
+                      marginBottom: '6px',
+                      textAlign: 'right',
+                    }}
+                  >
+                    {language === 'sw'
+                      ? 'Rasimu · haijakaguliwa na mwalimu'
+                      : 'Draft · not yet teacher-reviewed'}
+                    {dailyBatchItems.some(d => d.id === activeActivity.id) ? ' · AI batch' : ''}
+                  </div>
+                )}
 
                 {/* Checkpoint-specific visual progress */}
                 {activeCheckpoint === 'trail-gate' && (
