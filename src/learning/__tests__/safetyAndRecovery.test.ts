@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isSafeForChildren } from '../../ai/kitoKnowledge';
-import { checkKitoRateLimit } from '../../../amplify/functions/kito-tutor/handler';
+import { checkKitoRateLimit } from '../../../server/index';
 
 describe('Child safety & cost protection', () => {
   it('filters unsafe child topics while allowing normal learning questions', () => {

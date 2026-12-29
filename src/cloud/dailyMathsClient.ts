@@ -1,6 +1,6 @@
 import { loadLatestDailyMathsBatch } from '../offline/db';
 import type { QuestActivityItem } from '../learning/discoveryHarbourQuest';
-import type { DailyMathsQuestionCandidate } from '../../amplify/functions/daily-maths-generator/validator';
+import type { DailyMathsQuestionCandidate } from '../learning/dailyMathsValidator';
 
 function candidateToActivity(c: DailyMathsQuestionCandidate): QuestActivityItem {
   return {
