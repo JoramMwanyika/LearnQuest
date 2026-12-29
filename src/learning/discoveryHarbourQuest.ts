@@ -974,6 +974,27 @@ export function matchesExactShortAnswer(input: string, acceptedAnswers: string[]
   return acceptedAnswers.some(ans => normalizeShortAnswer(ans) === normInput);
 }
 
+/**
+ * Rebuilds a checkpoint's exact activity sequence from saved IDs (e.g. after a page reload)
+ * so answering step 0 or updating seenQuestionIds can never shift mid-checkpoint questions.
+ */
+export function restoreActivitiesByIds(
+  savedIds: string[] | undefined,
+  candidates: QuestActivityItem[],
+  checkpointId: QuestCheckpointId,
+  shuffleSeed = 0
+): QuestActivityItem[] | null {
+  if (!savedIds || savedIds.length === 0) return null;
+  const byId = new Map(candidates.map(item => [item.id, item]));
+  const restored: QuestActivityItem[] = [];
+  for (let i = 0; i < savedIds.length; i += 1) {
+    const found = byId.get(savedIds[i]);
+    if (!found) return null;
+    restored.push(shuffleActivityOptions({ ...found, checkpointId }, shuffleSeed + i + checkpointId.length));
+  }
+  return restored;
+}
+
 export function getActivityText(item: QuestActivityItem, lang: Language) {
   const sw = lang === 'sw';
   return {

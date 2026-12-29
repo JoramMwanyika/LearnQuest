@@ -3,7 +3,11 @@ import { isIslandAvailable } from '../../content';
 import { expandedIslandSets } from '../../curriculum';
 import { getIslandArt } from '../../game/island';
 import { selectTierReplacementActivity } from '../adaptive';
-import { buildQuestPackFromPool, getTierPoolsForIsland } from '../discoveryHarbourQuest';
+import {
+  buildQuestPackFromPool,
+  getTierPoolsForIsland,
+  restoreActivitiesByIds,
+} from '../discoveryHarbourQuest';
 import { FRACTION_FALLS_TIER_POOLS } from '../fractionFallsQuest';
 import { NUMBER_DOCK_TIER_POOLS } from '../numberDockQuest';
 
@@ -113,26 +117,39 @@ describe('All 6 Grade 7 Mathematics islands: bespoke art, gate variety, and 3-ti
     }
   });
 
-  it('rebuilding a checkpoint mid-run returns the exact same question at the saved step', () => {
-    const beforeReload = buildQuestPackFromPool('maths', 'fraction-falls', [], {
+  it('restores exact checkpoint question IDs on reload even after step 0 is marked seen', () => {
+    const initialPack = buildQuestPackFromPool('maths', 'fraction-falls', [], {
       targetTier: 'standard',
       targetDifficulty: 2,
       reviewObjectiveIds: [],
       shuffleSeed: 0,
       seenQuestionIds: new Set(),
     });
-    const afterReload = buildQuestPackFromPool('maths', 'fraction-falls', [], {
+    const savedCheckpoint = initialPack!.checkpoints['trail-gate'];
+    const lockedIds = savedCheckpoint.map(q => q.id);
+
+    // Simulate reload after step 0 was answered & recorded in Dexie seenQuestions
+    const seenAfterStep0 = new Set([lockedIds[0]]);
+    const naiveRebuild = buildQuestPackFromPool('maths', 'fraction-falls', [], {
       targetTier: 'standard',
       targetDifficulty: 2,
       reviewObjectiveIds: [],
       shuffleSeed: 0,
-      seenQuestionIds: new Set(),
+      seenQuestionIds: seenAfterStep0,
     });
-    expect(afterReload!.checkpoints['trail-gate'][1].id).toBe(
-      beforeReload!.checkpoints['trail-gate'][1].id
+    // Without lockedCheckpointIds, rebuilding shifts the checkpoint questions
+    expect(naiveRebuild!.checkpoints['trail-gate'].map(q => q.id)).not.toEqual(lockedIds);
+
+    // With lockedCheckpointIds + restoreActivitiesByIds, reload restores the exact same sequence
+    const restored = restoreActivitiesByIds(
+      lockedIds,
+      FRACTION_FALLS_TIER_POOLS.standard,
+      'trail-gate',
+      0
     );
-    expect(afterReload!.checkpoints['trail-gate'][1].prompt).toBe(
-      beforeReload!.checkpoints['trail-gate'][1].prompt
-    );
+    expect(restored).not.toBeNull();
+    expect(restored!.map(q => q.id)).toEqual(lockedIds);
+    expect(restored![1].id).toBe(savedCheckpoint[1].id);
+    expect(restored![1].prompt).toBe(savedCheckpoint[1].prompt);
   });
 });

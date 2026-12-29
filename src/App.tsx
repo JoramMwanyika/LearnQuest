@@ -69,6 +69,7 @@ import {
   buildQuestPackFromPool,
   getActivityText,
   matchesExactShortAnswer,
+  restoreActivitiesByIds,
   shuffleActivityOptions,
   type QuestActivityItem,
 } from './learning/discoveryHarbourQuest';
@@ -725,8 +726,21 @@ export default function App() {
     if (activeCheckpoint === 'final-crate' && crateRetryRound > 0 && questPack.retryPool.length > 0) {
       return questPack.retryPool.slice(0, 5);
     }
+    // Restore locked checkpoint question IDs on reload so the active question never shifts
+    if (selected) {
+      const lockedIds = questProgressMap[selected.id]?.lockedCheckpointIds?.[activeCheckpoint];
+      if (lockedIds && lockedIds.length > 0) {
+        const allPoolItems = [
+          ...(questPack.tierPools?.[adaptivePlanProfile.tier] ?? []),
+          ...Object.values(questPack.checkpoints).flat(),
+          ...questPack.retryPool,
+        ];
+        const restored = restoreActivitiesByIds(lockedIds, allPoolItems, activeCheckpoint, questionRound);
+        if (restored) return restored;
+      }
+    }
     return questPack.checkpoints[activeCheckpoint] ?? [];
-  }, [questPack, activeCheckpoint, crateRetryRound, resolvedRetryActivities]);
+  }, [questPack, activeCheckpoint, crateRetryRound, resolvedRetryActivities, selected, questProgressMap, adaptivePlanProfile.tier, questionRound]);
 
   const activeActivities: QuestActivityItem[] = useMemo(
     () => baseActiveActivities.map((item, idx) => activityOverrides[idx] ?? item),
@@ -824,6 +838,10 @@ export default function App() {
       currentCheckpoint: activeCheckpoint,
       checkpointStep: nextStep,
       checkpointCorrect: nextCorrect,
+      lockedCheckpointIds: {
+        ...(activeQuestProgress.lockedCheckpointIds ?? {}),
+        [activeCheckpoint]: activeActivities.map(a => a.id),
+      },
       guardianCombo: nextCombo,
       guardianShieldBroken: shieldBrokenNow,
       crateMissedTopics: missed,

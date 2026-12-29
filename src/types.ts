@@ -70,6 +70,8 @@ export interface IslandQuestProgress {
   seenQuestionIds?: string[];
   /** Locked set of 5 crate retry question IDs so Retry does not shift on tap or reload */
   lockedRetryIds?: string[];
+  /** Locked question IDs per active checkpoint so mid-checkpoint reloads always show the exact same question */
+  lockedCheckpointIds?: Partial<Record<QuestCheckpointId, string[]>>;
   /** Idempotent transaction key for one-time crate reward grant */
   crateTransactionId?: string;
   crateOpened: boolean;
