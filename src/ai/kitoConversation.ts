@@ -5,6 +5,7 @@ import {
   tryFetchWikipediaKnowledge,
   trySolveMathQuestion,
 } from './kitoKnowledge';
+import { getSmartAnalogiesForActivity } from './kitoSmartHints';
 
 export type VoiceTurnState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'paused';
 export type PauseSensitivity = 'relaxed' | 'natural' | 'snappy';
@@ -269,21 +270,24 @@ function buildVariedSocraticHint(params: {
   );
 
   const candidates: string[] = [];
+  const analogies = getSmartAnalogiesForActivity(act, ctx.island.id);
+  const analogyList = (sw ? analogies.sw : analogies.en).filter(
+    t => !containsDirectAnswer(t, avoidAnswers)
+  );
 
   if (askedForAnswer) {
+    const firstAnalogy = analogyList[0] ?? safeHint;
     candidates.push(
       sw
-        ? `${lead}Siwezi kukupa jibu moja kwa moja, lakini tutalifikia pamoja! Anza na dokezo hili: ${safeHint} Unafikiri hatua ya kwanza ni ipi?`
-        : `${lead}I won't spoil the answer, but we can crack it together! Start with this clue: ${safeHint} What do you think the first step is?`
+        ? `${lead}Siwezi kukupa jibu moja kwa moja, lakini hapa kuna njia rahisi ya kulielewa: ${firstAnalogy}`
+        : `${lead}I won't give away the answer, so let's picture how to solve it: ${firstAnalogy}`
     );
   }
 
-  // Angle 1: Specific question hint with varied Socratic framing
-  candidates.push(
-    sw
-      ? `${lead}Kwa swali hili la ${topic}, jaribu kuangalia hapa: ${safeHint} Hiyo inakuelekeza kwenye wazo gani?`
-      : `${lead}For this ${topic} question, focus on this clue: ${safeHint} Where does that point you?`
-  );
+  // Angle 1: Real-life Kenyan analogies & parallel worked examples (teach HOW to solve!)
+  for (const analogy of analogyList) {
+    candidates.push(`${lead}${analogy}`);
+  }
 
   // Angle 2: Misconception watch-out if the learner already picked a wrong option
   if (act?.wrongOptionFeedback && typeof act.lastWrongOptionIndex === 'number') {
@@ -292,64 +296,50 @@ function buildVariedSocraticHint(params: {
     if (fbText && !containsDirectAnswer(fbText, avoidAnswers)) {
       candidates.push(
         sw
-          ? `${lead}Uko karibu! Angalia mtego huu kwenye chaguo ulilojaribu: ${fbText} Jaribu tena kwa kutumia wazo hilo.`
-          : `${lead}Good try! Watch out for this slip from your last choice: ${fbText} Which option avoids that trap?`
+          ? `${lead}Angalia kwa makini hapa kwenye wazo ulilojaribu: ${fbText} Sasa tumia kanuni hiyo kwenye swali hili.`
+          : `${lead}Let's check that slip from your last try: ${fbText} Now apply that rule to the question.`
       );
     }
   }
 
-  // Angle 3: Activity-kind coaching (order / match / short-problem / mcq)
+  // Angle 3: Specific question hint (method-focused clue)
+  candidates.push(
+    sw
+      ? `${lead}Kwa swali hili la ${topic}, fanya hatua hii kwanza: ${safeHint}`
+      : `${lead}For this ${topic} problem, start with this method: ${safeHint}`
+  );
+
+  // Angle 4: Activity-specific solving technique (still teaches HOW, never "eliminate an option")
   if (act?.kind === 'order') {
     candidates.push(
       sw
-        ? `${lead}Kwenye fumbo hili la kupanga, usifikirie vyote kwa pamoja. Tafuta hatua au thamani ya KWANZA kabisa kisha linganisha inayofuata.`
-        : `${lead}For this ordering puzzle, don't try to place everything at once. Just spot the VERY FIRST item or smallest value, then compare the next one.`
-    );
-    candidates.push(
-      sw
-        ? `${lead}Angalia kila kitu kimoja kimoja: kipi kinaanza au ni kidogo zaidi? Ukikipata cha kwanza, vingine vinakuwa rahisi kupanga.`
-        : `${lead}Take it one step at a time: which card belongs at the start or end? Locking that one in makes the middle much easier.`
+        ? `${lead}Kwenye kupanga, badili vitu vyote viwe kwenye kipimo kimoja kwanza (kama vyote viwe desimali au cm), kisha vilinganishe kimoja baada ya kingine.`
+        : `${lead}To put items in order accurately, first convert them into the same unit or form (for example all decimals or all cm), then compare them side by side.`
     );
   } else if (act?.kind === 'match') {
     candidates.push(
       sw
-        ? `${lead}Kwenye kuoanisha, anza na jozi MOJA unayoiweka uhakika zaidi. Ukishaifunga hiyo, machaguo yanayobaki yanapungua.`
-        : `${lead}On a matching puzzle, lock in the ONE pair you feel most sure about first. Every match you clear shrinks the rest of the board!`
-    );
-    candidates.push(
-      sw
-        ? `${lead}Soma upande wa kushoto mmoja mmoja, kisha tafuta upande wa kulia unaolingana na maana yake. Ungeanza na ipi?`
-        : `${lead}Read one tile on the left and test which meaning on the right actually fits it. Which pair looks easiest to check first?`
+        ? `${lead}Kwenye kuoanisha, fanya hesabu ya upande wa kushoto kwenye kichwa chako kwanza (bila kuangalia kulia), kisha tafuta matokeo hayo upande wa kulia.`
+        : `${lead}When matching, work out what the left tile means or equals FIRST before looking right — that way you prove the rule instead of guessing.`
     );
   } else if (act?.kind === 'short-problem') {
     candidates.push(
       sw
-        ? `${lead}Kwenye swali hili la kuandika, tambua kwanza tunafanya operesheni gani — kujumlisha, kutoa, kuzidisha, au kugawanya? Kisha fanya makadirio ya haraka.`
-        : `${lead}For this typed problem, first ask what operation it needs — add, subtract, multiply, or divide? Do a quick rough estimate before typing.`
-    );
-    candidates.push(
-      sw
-        ? `${lead}Andika jibu fupi tu (kama namba pekee bila maneno ya ziada). Ukifanya hatua moja moja kwenye akili yako, unapata nini?`
-        : `${lead}Remember to type just the clean value when you're ready. Break the numbers into one small step first — what do you get?`
-    );
-  } else {
-    candidates.push(
-      sw
-        ? `${lead}Jaribu kuondoa chaguo moja ambalo haliwezi kuwa sawa kabisa. Baada ya hapo, machaguo yanayobaki yapo karibu vipi na swali?`
-        : `${lead}Try eliminating one option that definitely doesn't make sense. Between the remaining ones, which matches the question's clue?`
+        ? `${lead}Tambua operesheni sahihi (kujumlisha, kutoa, kuzidisha au kugawanya), fanya hesabu ya hatua moja moja, kisha hakiki kama jibu lako linaingia akilini.`
+        : `${lead}Spot which operation the story calls for (add, subtract, multiply, or divide), solve one small step at a time, and check whether your number makes sense.`
     );
   }
 
-  // Angle 4: Rephrase exact question & ask for the learner's first step (no spoiler)
+  // Angle 5: Zoom in on key given info in the exact question
   if (shortPrompt) {
     candidates.push(
       sw
-        ? `${lead}Tulisome tena swali letu kwa ufupi: "${shortPrompt}" Ni namba au neno lipi muhimu zaidi unaloliona hapo?`
-        : `${lead}Let's zoom in on the question we're on: "${shortPrompt}" What's the most important number or clue word you spot there?`
+        ? `${lead}Tuisome tena sehemu kuu: "${shortPrompt}" Ni vitu gani viwili ulivyopewa, na ni hatua gani ya kwanza ya kupata jibu?`
+        : `${lead}Look closely at the key facts in "${shortPrompt}" — what numbers are you given, and what calculation connects them to what is asked?`
     );
   }
 
-  // Angle 5: Check another common mistake note (without spoiling)
+  // Angle 6: Another common-mistake concept note (without spoiling)
   if (act?.wrongOptionFeedback) {
     const entries = Object.values(act.wrongOptionFeedback)
       .map(fb => (sw ? fb.explanationSw : fb.explanation))
@@ -357,13 +347,16 @@ function buildVariedSocraticHint(params: {
     if (entries.length > 0) {
       candidates.push(
         sw
-          ? `${lead}Angalizo dogo la kujisaidia: ${entries[0]} Sasa jaribu kutazama swali tena kwa macho mapya.`
-          : `${lead}Quick pitfall to watch for: ${entries[0]} Now look back at the question with fresh eyes!`
+          ? `${lead}Kanuni muhimu ya kukumbuka hapa: ${entries[0]} Jaribu kuifanyia kazi kwenye swali hili.`
+          : `${lead}Key rule to remember here: ${entries[0]} Try working the problem out with that rule in mind.`
       );
     }
   }
 
-  return pickFresh(candidates, kitoHistory);
+  const recentSet = new Set(kitoHistory.slice(-4).map(t => t.toLowerCase()));
+  // Always serve the smartest real-life analogy first before generic activity hints
+  const fresh = candidates.filter(c => !recentSet.has(c.toLowerCase()));
+  return fresh[0] ?? candidates[0];
 }
 
 /**

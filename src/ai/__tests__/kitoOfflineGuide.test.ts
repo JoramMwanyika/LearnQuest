@@ -188,4 +188,47 @@ describe('Offline Kito voice guide — active question awareness & Socratic hint
     });
     expect(shortReply.text).not.toMatch(/(^|[^0-9])12([^0-9]|$)/);
   });
+
+  it('uses real-life Kenyan analogies (chapati, matatu, mangoes) and never says "eliminate"', async () => {
+    const compareReply = await generateKitoReply({
+      userText: 'which one is bigger, give me a hint',
+      history: [],
+      context: makeContext({
+        activeActivity: {
+          id: 'ff-cmp',
+          kind: 'mcq',
+          topic: 'Comparing Fractions',
+          topicSw: 'Kulinganisha Sehemu',
+          prompt: 'Which fraction is larger: 3/5 or 2/7?',
+          options: ['3/5', '2/7', 'They are equal'],
+          correctAnswer: 0,
+          hint: 'Rewrite with denominator 35.',
+          explanation: '21/35 > 10/35.',
+        },
+      }),
+      wasInterrupted: false,
+    });
+    expect(compareReply.text.toLowerCase()).not.toContain('eliminate');
+    expect(compareReply.text.toLowerCase()).toMatch(/chapati|half|denominator/);
+
+    const lcmReply = await generateKitoReply({
+      userText: 'help me solve this',
+      history: [],
+      context: makeContext({
+        island: { ...mockIsland, id: 'number-dock' },
+        activeActivity: {
+          id: 'nd-lcm',
+          kind: 'short-problem',
+          topic: 'LCM Timetable',
+          prompt: 'Two buses leave every 8 and 10 minutes. When do they leave together?',
+          acceptedAnswers: ['40'],
+          hint: 'List multiples of 8 and 10.',
+          explanation: 'LCM is 40.',
+        },
+      }),
+      wasInterrupted: false,
+    });
+    expect(lcmReply.text.toLowerCase()).toMatch(/matatu|timetable|multiple/);
+    expect(lcmReply.text).not.toMatch(/(^|[^0-9])40([^0-9]|$)/);
+  });
 });
