@@ -231,4 +231,38 @@ describe('Offline Kito voice guide — active question awareness & Socratic hint
     expect(lcmReply.text.toLowerCase()).toMatch(/matatu|timetable|multiple/);
     expect(lcmReply.text).not.toMatch(/(^|[^0-9])40([^0-9]|$)/);
   });
+
+  it('gives dedicated EN & SW analogies for every Number Dock topic (including words, ordering, power form, GCD, BODMAS)', async () => {
+    const { getSmartAnalogiesForActivity } = await import('../kitoSmartHints');
+    const topics: Array<{ topic: string; topicSw: string; prompt: string; matchEn: RegExp }> = [
+      { topic: 'Place Value', topicSw: 'Thamani ya Nafasi', prompt: 'Total value of 6 in 69,158', matchEn: /bundle|ksh|column/i },
+      { topic: 'Words and Figures', topicSw: 'Maneno na Tarakimu', prompt: 'Write 4,005,012 in words', matchEn: /comma|threes|zero/i },
+      { topic: 'Order Whole Numbers', topicSw: 'Panga Namba Nzima', prompt: 'Order from smallest to largest', matchEn: /count the digits|scoreboard/i },
+      { topic: 'Rounding', topicSw: 'Kukadiria', prompt: 'Round to the nearest thousand', matchEn: /matatu road|halfway|5/i },
+      { topic: 'Prime Factors Match', topicSw: 'Linganisha Vigawo Tasa', prompt: 'Match prime factors in power form', matchEn: /factor tree|sugarcane|index/i },
+      { topic: 'Packing with GCD', topicSw: 'Kupakia kwa GCD', prompt: 'Find the GCD of 24 and 40', matchEn: /mangoes|largest|shared factor/i },
+      { topic: 'LCM Typed', topicSw: 'Andika LCM', prompt: 'Find the LCM of 4 and 6', matchEn: /matatu|timetable/i },
+      { topic: 'Divisibility', topicSw: 'Ugawanyikaji', prompt: 'Which divides evenly by 11?', matchEn: /alternating|digit|ends in 0/i },
+      { topic: 'Money with BODMAS', topicSw: 'Pesa kwa BODMAS', prompt: 'Find 14 + 3 × 5', matchEn: /bodmas|recipe/i },
+      { topic: 'Missing-Number Sequence', topicSw: 'Mfuatano Wenye Pengo', prompt: '5, 10, __, 20, 25', matchEn: /stepping stones|jump/i },
+    ];
+
+    for (const t of topics) {
+      const set = getSmartAnalogiesForActivity(
+        {
+          id: `test-${t.topic}`,
+          kind: 'mcq',
+          topic: t.topic,
+          topicSw: t.topicSw,
+          prompt: t.prompt,
+          hint: 'Hint',
+          explanation: 'Exp',
+        },
+        'number-dock'
+      );
+      expect(set.en.length, `${t.topic} EN count`).toBeGreaterThanOrEqual(3);
+      expect(set.sw.length, `${t.topic} SW count`).toBeGreaterThanOrEqual(3);
+      expect(set.en[0], `${t.topic} EN analogy`).toMatch(t.matchEn);
+    }
+  });
 });
