@@ -1,0 +1,191 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createKitoGreeting,
+  generateKitoReply,
+  type KitoMessage,
+  type KitoTutorContext,
+} from '../kitoConversation';
+import type { Island } from '../../types';
+
+const mockIsland: Island = {
+  id: 'fraction-falls',
+  name: 'Fraction Falls',
+  subtitle: 'Fractions & Decimals',
+  lessonTitle: 'Equivalent Fractions',
+  lessonIntro: 'Fractions name parts of a whole.',
+  question: 'LEGACY FIRST QUESTION: What is 1/2?',
+  options: ['0.5', '0.2', '0.8'],
+  answer: 0,
+  explanation: 'Legacy explanation that should not override the active question.',
+  requiredXp: 40,
+  x: 0,
+  y: 0,
+  emoji: '💧',
+  color: '#0ea5e9',
+} as Island;
+
+function makeContext(overrides: Partial<KitoTutorContext> = {}): KitoTutorContext {
+  return {
+    subjectId: 'maths',
+    subjectName: 'Mathematics',
+    island: mockIsland,
+    grade: 7,
+    language: 'en',
+    playMode: 'lesson',
+    playerName: 'Amina',
+    activeActivity: {
+      id: 'ff-q7',
+      kind: 'mcq',
+      topic: 'Adding Unlike Fractions',
+      topicSw: 'Kujumlisha Sehemu Tofauti',
+      prompt: 'Work out 1/3 + 1/6 in simplest form.',
+      options: ['1/2', '2/9', '1/9'],
+      correctAnswer: 0,
+      hint: 'Convert 1/3 into sixths before adding the numerators.',
+      explanation: '1/3 = 2/6, so 2/6 + 1/6 = 3/6 = 1/2.',
+      wrongOptionFeedback: {
+        1: {
+          explanation: 'Do not add the denominators together.',
+          explanationSw: 'Usijumlishe viashiria vya chini pamoja.',
+        },
+        2: {
+          explanation: 'Remember to multiply the numerator when renaming 1/3.',
+          explanationSw: 'Kumbuka kuzidisha namba ya juu ukibadili 1/3.',
+        },
+      },
+      wrongAttemptsOnStep: 1,
+      lastWrongOptionIndex: 1,
+    },
+    ...overrides,
+  };
+}
+
+describe('Offline Kito voice guide — active question awareness & Socratic hints', () => {
+  it('greets with the exact active question instead of the legacy first island question', () => {
+    const en = createKitoGreeting(makeContext({ language: 'en' }));
+    expect(en.text).toContain('Work out 1/3 + 1/6');
+    expect(en.text).not.toContain('LEGACY FIRST QUESTION');
+
+    const sw = createKitoGreeting(makeContext({ language: 'sw' }));
+    expect(sw.text).toContain('Kujumlisha Sehemu Tofauti');
+    expect(sw.text).not.toContain('LEGACY FIRST QUESTION');
+  });
+
+  it('answers "which question are we on?" with the current question prompt', async () => {
+    const reply = await generateKitoReply({
+      userText: 'Which question are we on?',
+      history: [],
+      context: makeContext(),
+      wasInterrupted: false,
+    });
+    expect(reply.text).toContain('Work out 1/3 + 1/6');
+    expect(reply.text).not.toContain('LEGACY FIRST QUESTION');
+  });
+
+  it('gives 3 different, non-spoiling hints when asked repeatedly on the same question', async () => {
+    const ctx = makeContext();
+    const history: KitoMessage[] = [];
+    const seen = new Set<string>();
+
+    for (let i = 0; i < 3; i += 1) {
+      const reply = await generateKitoReply({
+        userText: i === 0 ? 'give me a hint' : 'another hint please',
+        history,
+        context: ctx,
+        wasInterrupted: false,
+      });
+      expect(seen.has(reply.text), `Repeated hint on turn ${i + 1}: ${reply.text}`).toBe(false);
+      expect(reply.text).not.toMatch(/(^|[^0-9/])1\/2([^0-9/]|$)/);
+      seen.add(reply.text);
+      history.push({ id: `k-${i}`, role: 'kito', text: reply.text, timestamp: Date.now() });
+    }
+    expect(seen.size).toBe(3);
+  });
+
+  it('never spoils the answer when asked directly in EN or SW', async () => {
+    const en = await generateKitoReply({
+      userText: "what's the answer?",
+      history: [],
+      context: makeContext({ language: 'en' }),
+      wasInterrupted: false,
+    });
+    expect(en.text).not.toMatch(/(^|[^0-9/])1\/2([^0-9/]|$)/);
+
+    const sw = await generateKitoReply({
+      userText: 'nipe jibu',
+      history: [],
+      context: makeContext({ language: 'sw' }),
+      wasInterrupted: false,
+    });
+    expect(sw.text).not.toMatch(/(^|[^0-9/])1\/2([^0-9/]|$)/);
+  });
+
+  it('gives specific misconception feedback when learner guesses a wrong MCQ option', async () => {
+    const reply = await generateKitoReply({
+      userText: 'option B',
+      history: [],
+      context: makeContext({ language: 'en' }),
+      wasInterrupted: false,
+    });
+    expect(reply.text).toContain('Do not add the denominators together.');
+    expect(reply.text).not.toMatch(/(^|[^0-9/])1\/2([^0-9/]|$)/);
+  });
+
+  it('coaches interactive order, match, and short-problem questions without spoiling', async () => {
+    const orderReply = await generateKitoReply({
+      userText: 'I am stuck, help me',
+      history: [],
+      context: makeContext({
+        activeActivity: {
+          id: 'nd-order',
+          kind: 'order',
+          topic: 'Ordering Numbers',
+          prompt: 'Arrange from smallest to largest.',
+          orderSteps: ['400', '405', '450'],
+          hint: 'Compare the tens digit after the hundreds match.',
+          explanation: '400 < 405 < 450.',
+        },
+      }),
+      wasInterrupted: false,
+    });
+    expect(orderReply.text.length).toBeGreaterThan(20);
+    expect(orderReply.text).not.toContain('400 < 405 < 450');
+
+    const matchReply = await generateKitoReply({
+      userText: 'give me a clue',
+      history: [],
+      context: makeContext({
+        activeActivity: {
+          id: 'nd-match',
+          kind: 'match',
+          topic: 'Prime Factors',
+          prompt: 'Match each number to its factors.',
+          matchPairs: [{ left: '12', right: '2×2×3' }],
+          hint: 'Test small primes first.',
+          explanation: '12 = 2×2×3.',
+        },
+      }),
+      wasInterrupted: false,
+    });
+    expect(matchReply.text.length).toBeGreaterThan(20);
+    expect(matchReply.text).not.toContain('2×2×3');
+
+    const shortReply = await generateKitoReply({
+      userText: "what's the answer?",
+      history: [],
+      context: makeContext({
+        activeActivity: {
+          id: 'nd-short',
+          kind: 'short-problem',
+          topic: 'LCM',
+          prompt: 'Find the LCM of 4 and 6.',
+          acceptedAnswers: ['12'],
+          hint: 'List multiples of 6 until one divides evenly by 4.',
+          explanation: 'LCM of 4 and 6 is 12.',
+        },
+      }),
+      wasInterrupted: false,
+    });
+    expect(shortReply.text).not.toMatch(/(^|[^0-9])12([^0-9]|$)/);
+  });
+});

@@ -1223,18 +1223,84 @@ export default function App() {
   }
 
   const kitoTutorContext = useMemo<KitoTutorContext>(
-    () => ({
-      subjectId: subject,
-      subjectName: language === 'sw' ? currentSubject.sw : currentSubject.name,
-      island: showLesson && selected ? selected : activePlayIsland,
-      grade,
-      language,
-      playMode: showLesson ? 'lesson' : playMode,
-      activeQuestion: showLesson ? activeCurriculumQuestion : null,
-      lessonObjective: selectedLesson?.objective,
-      vocabulary: selectedLesson?.vocabulary,
-      playerName,
-    }),
+    () => {
+      const currentAct = showLesson && activeActivity && activeActivityText
+        ? {
+            id: activeActivity.id,
+            kind: activeActivity.kind,
+            topic: activeActivity.topic,
+            topicSw: activeActivity.topicSw,
+            prompt: activeActivityText.prompt,
+            options: activeActivityText.options,
+            correctAnswer: activeActivity.correctAnswer,
+            hint: activeActivityText.hint,
+            explanation: activeActivityText.explanation,
+            orderSteps: activeActivityText.orderSteps,
+            matchPairs: activeActivity.matchPairs?.map(p => ({
+              left: language === 'sw' ? p.leftSw : p.left,
+              right: language === 'sw' ? p.rightSw : p.right,
+            })),
+            acceptedAnswers: activeActivity.acceptedAnswers,
+            wrongOptionFeedback: activeActivity.wrongOptionFeedback,
+            wrongAttemptsOnStep,
+            lastWrongOptionIndex:
+              answer !== null &&
+              typeof activeActivity.correctAnswer === 'number' &&
+              answer !== activeActivity.correctAnswer
+                ? answer
+                : null,
+          }
+        : null;
+
+      return {
+        subjectId: subject,
+        subjectName: language === 'sw' ? currentSubject.sw : currentSubject.name,
+        island: showLesson && selected ? selected : activePlayIsland,
+        grade,
+        language,
+        playMode: showLesson ? 'lesson' : playMode,
+        activeQuestion: currentAct
+          ? {
+              questionId: currentAct.id,
+              grade,
+              subject,
+              islandId: (selected ?? activePlayIsland).id,
+              objectiveId: activeActivity?.objectiveId ?? '',
+              learningObjective: selectedLesson?.objective ?? currentAct.topic,
+              topic: currentAct.topic,
+              difficulty: (activeActivity?.difficulty ?? 1) as 1 | 2 | 3 | 4,
+              difficultyLabel:
+                adaptiveProfile.tier === 'gentle'
+                  ? 'Recall'
+                  : adaptiveProfile.tier === 'challenge'
+                    ? 'Application'
+                    : 'Understanding',
+              questionText: currentAct.prompt,
+              options: currentAct.options ?? [],
+              correctAnswer: currentAct.correctAnswer ?? 0,
+              hint: currentAct.hint,
+              hintSw: activeActivity?.hintSw,
+              explanation: currentAct.explanation,
+              explanationSw: activeActivity?.explanationSw,
+              misconceptionTag: activeActivity?.topic ?? '',
+              masteryClassification:
+                activeCheckpoint === 'final-crate'
+                  ? 'synthesis'
+                  : activeCheckpoint === 'guardian-bridge'
+                    ? 'applied'
+                    : activeCheckpoint === 'puzzle-ruins'
+                      ? 'conceptual'
+                      : 'foundational',
+            }
+          : showLesson
+            ? activeCurriculumQuestion
+            : null,
+        activeActivity: currentAct,
+        lessonObjective: selectedLesson?.objective,
+        vocabulary: selectedLesson?.vocabulary,
+        playerName,
+      };
+    },
     [
       subject,
       language,
@@ -1244,7 +1310,12 @@ export default function App() {
       activePlayIsland,
       grade,
       playMode,
+      activeActivity,
+      activeActivityText,
       activeCurriculumQuestion,
+      adaptiveProfile.tier,
+      wrongAttemptsOnStep,
+      answer,
       selectedLesson,
       playerName,
     ]

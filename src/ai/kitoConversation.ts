@@ -18,6 +18,24 @@ export interface KitoMessage {
   source?: 'ai-live' | 'offline';
 }
 
+export interface ActiveActivityContext {
+  id: string;
+  kind: 'mcq' | 'order' | 'match' | 'short-problem';
+  topic: string;
+  topicSw?: string;
+  prompt: string;
+  options?: string[];
+  correctAnswer?: number;
+  hint: string;
+  explanation: string;
+  orderSteps?: string[];
+  matchPairs?: Array<{ left: string; right: string }>;
+  acceptedAnswers?: string[];
+  wrongOptionFeedback?: Record<number, { explanation: string; explanationSw: string }>;
+  wrongAttemptsOnStep?: number;
+  lastWrongOptionIndex?: number | null;
+}
+
 export interface KitoTutorContext {
   subjectId: SubjectId;
   subjectName: string;
@@ -26,6 +44,7 @@ export interface KitoTutorContext {
   language: Language;
   playMode?: 'sailing' | 'island' | 'lesson';
   activeQuestion?: CurriculumQuestion | null;
+  activeActivity?: ActiveActivityContext | null;
   lessonObjective?: string;
   vocabulary?: string[];
   playerName?: string;
@@ -184,18 +203,185 @@ function makeReply(text: string, shouldStayPaused = false): KitoReply {
   };
 }
 
+function shortenForSpeech(text: string, maxLen = 110): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  const cut = clean.slice(0, maxLen).replace(/\s+\S*$/, '').trim();
+  return `${cut}…`;
+}
+
+function getCurrentQuestionPrompt(ctx: KitoTutorContext): string | null {
+  if (ctx.activeActivity?.prompt?.trim()) return ctx.activeActivity.prompt.trim();
+  if (ctx.activeQuestion?.questionText?.trim()) return ctx.activeQuestion.questionText.trim();
+  return null;
+}
+
+function getCurrentTopicLabel(ctx: KitoTutorContext): string {
+  const sw = ctx.language === 'sw';
+  if (ctx.activeActivity) {
+    return (sw ? ctx.activeActivity.topicSw : undefined) || ctx.activeActivity.topic || ctx.island.lessonTitle;
+  }
+  return ctx.island.lessonTitle;
+}
+
+function getAnswerStringsToAvoid(ctx: KitoTutorContext): string[] {
+  const out: string[] = [];
+  const act = ctx.activeActivity;
+  if (act) {
+    if (act.kind === 'mcq' && typeof act.correctAnswer === 'number' && act.options?.[act.correctAnswer]) {
+      out.push(act.options[act.correctAnswer].trim());
+    }
+    if (act.kind === 'short-problem' && act.acceptedAnswers?.length) {
+      out.push(...act.acceptedAnswers.map(a => a.trim()));
+    }
+  } else if (ctx.activeQuestion?.options?.[ctx.activeQuestion.correctAnswer]) {
+    out.push(ctx.activeQuestion.options[ctx.activeQuestion.correctAnswer].trim());
+  }
+  return out.filter(s => s.length >= 2);
+}
+
+function containsDirectAnswer(text: string, answers: string[]): boolean {
+  const lower = text.toLowerCase();
+  return answers.some(ans => {
+    const escaped = ans.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(lower);
+  });
+}
+
+function buildVariedSocraticHint(params: {
+  ctx: KitoTutorContext;
+  coreHint: string;
+  kitoHistory: string[];
+  lead: string;
+  askedForAnswer?: boolean;
+}): string {
+  const { ctx, coreHint, kitoHistory, lead, askedForAnswer = false } = params;
+  const sw = ctx.language === 'sw';
+  const act = ctx.activeActivity;
+  const promptText = getCurrentQuestionPrompt(ctx);
+  const shortPrompt = promptText ? shortenForSpeech(promptText, 95) : '';
+  const topic = getCurrentTopicLabel(ctx);
+  const avoidAnswers = getAnswerStringsToAvoid(ctx);
+  const safeHint = !containsDirectAnswer(coreHint, avoidAnswers) ? coreHint : (
+    sw
+      ? `Angalia namba na maneno muhimu kwenye swali la ${topic}, kisha chagua hatua ya kwanza.`
+      : `Look closely at the key numbers and wording in this ${topic} question, and pick the first step.`
+  );
+
+  const candidates: string[] = [];
+
+  if (askedForAnswer) {
+    candidates.push(
+      sw
+        ? `${lead}Siwezi kukupa jibu moja kwa moja, lakini tutalifikia pamoja! Anza na dokezo hili: ${safeHint} Unafikiri hatua ya kwanza ni ipi?`
+        : `${lead}I won't spoil the answer, but we can crack it together! Start with this clue: ${safeHint} What do you think the first step is?`
+    );
+  }
+
+  // Angle 1: Specific question hint with varied Socratic framing
+  candidates.push(
+    sw
+      ? `${lead}Kwa swali hili la ${topic}, jaribu kuangalia hapa: ${safeHint} Hiyo inakuelekeza kwenye wazo gani?`
+      : `${lead}For this ${topic} question, focus on this clue: ${safeHint} Where does that point you?`
+  );
+
+  // Angle 2: Misconception watch-out if the learner already picked a wrong option
+  if (act?.wrongOptionFeedback && typeof act.lastWrongOptionIndex === 'number') {
+    const fb = act.wrongOptionFeedback[act.lastWrongOptionIndex];
+    const fbText = fb ? (sw ? fb.explanationSw : fb.explanation) : '';
+    if (fbText && !containsDirectAnswer(fbText, avoidAnswers)) {
+      candidates.push(
+        sw
+          ? `${lead}Uko karibu! Angalia mtego huu kwenye chaguo ulilojaribu: ${fbText} Jaribu tena kwa kutumia wazo hilo.`
+          : `${lead}Good try! Watch out for this slip from your last choice: ${fbText} Which option avoids that trap?`
+      );
+    }
+  }
+
+  // Angle 3: Activity-kind coaching (order / match / short-problem / mcq)
+  if (act?.kind === 'order') {
+    candidates.push(
+      sw
+        ? `${lead}Kwenye fumbo hili la kupanga, usifikirie vyote kwa pamoja. Tafuta hatua au thamani ya KWANZA kabisa kisha linganisha inayofuata.`
+        : `${lead}For this ordering puzzle, don't try to place everything at once. Just spot the VERY FIRST item or smallest value, then compare the next one.`
+    );
+    candidates.push(
+      sw
+        ? `${lead}Angalia kila kitu kimoja kimoja: kipi kinaanza au ni kidogo zaidi? Ukikipata cha kwanza, vingine vinakuwa rahisi kupanga.`
+        : `${lead}Take it one step at a time: which card belongs at the start or end? Locking that one in makes the middle much easier.`
+    );
+  } else if (act?.kind === 'match') {
+    candidates.push(
+      sw
+        ? `${lead}Kwenye kuoanisha, anza na jozi MOJA unayoiweka uhakika zaidi. Ukishaifunga hiyo, machaguo yanayobaki yanapungua.`
+        : `${lead}On a matching puzzle, lock in the ONE pair you feel most sure about first. Every match you clear shrinks the rest of the board!`
+    );
+    candidates.push(
+      sw
+        ? `${lead}Soma upande wa kushoto mmoja mmoja, kisha tafuta upande wa kulia unaolingana na maana yake. Ungeanza na ipi?`
+        : `${lead}Read one tile on the left and test which meaning on the right actually fits it. Which pair looks easiest to check first?`
+    );
+  } else if (act?.kind === 'short-problem') {
+    candidates.push(
+      sw
+        ? `${lead}Kwenye swali hili la kuandika, tambua kwanza tunafanya operesheni gani — kujumlisha, kutoa, kuzidisha, au kugawanya? Kisha fanya makadirio ya haraka.`
+        : `${lead}For this typed problem, first ask what operation it needs — add, subtract, multiply, or divide? Do a quick rough estimate before typing.`
+    );
+    candidates.push(
+      sw
+        ? `${lead}Andika jibu fupi tu (kama namba pekee bila maneno ya ziada). Ukifanya hatua moja moja kwenye akili yako, unapata nini?`
+        : `${lead}Remember to type just the clean value when you're ready. Break the numbers into one small step first — what do you get?`
+    );
+  } else {
+    candidates.push(
+      sw
+        ? `${lead}Jaribu kuondoa chaguo moja ambalo haliwezi kuwa sawa kabisa. Baada ya hapo, machaguo yanayobaki yapo karibu vipi na swali?`
+        : `${lead}Try eliminating one option that definitely doesn't make sense. Between the remaining ones, which matches the question's clue?`
+    );
+  }
+
+  // Angle 4: Rephrase exact question & ask for the learner's first step (no spoiler)
+  if (shortPrompt) {
+    candidates.push(
+      sw
+        ? `${lead}Tulisome tena swali letu kwa ufupi: "${shortPrompt}" Ni namba au neno lipi muhimu zaidi unaloliona hapo?`
+        : `${lead}Let's zoom in on the question we're on: "${shortPrompt}" What's the most important number or clue word you spot there?`
+    );
+  }
+
+  // Angle 5: Check another common mistake note (without spoiling)
+  if (act?.wrongOptionFeedback) {
+    const entries = Object.values(act.wrongOptionFeedback)
+      .map(fb => (sw ? fb.explanationSw : fb.explanation))
+      .filter(t => t && !containsDirectAnswer(t, avoidAnswers));
+    if (entries.length > 0) {
+      candidates.push(
+        sw
+          ? `${lead}Angalizo dogo la kujisaidia: ${entries[0]} Sasa jaribu kutazama swali tena kwa macho mapya.`
+          : `${lead}Quick pitfall to watch for: ${entries[0]} Now look back at the question with fresh eyes!`
+      );
+    }
+  }
+
+  return pickFresh(candidates, kitoHistory);
+}
+
 /**
  * Creates Kito's warm, natural opening line when a voice conversation starts.
  */
 export function createKitoGreeting(ctx: KitoTutorContext): KitoReply {
   const name = ctx.playerName || 'Explorer';
+  const promptText = getCurrentQuestionPrompt(ctx);
+  const topic = getCurrentTopicLabel(ctx);
+  const shortPrompt = promptText ? shortenForSpeech(promptText, 95) : '';
+
   const text =
     ctx.language === 'sw'
-      ? ctx.activeQuestion
-        ? `Hujambo ${name}! Niko hapa nawe kwenye ${ctx.island.name}. Tuliangalie hili swali pamoja — unafikiria nini mpaka sasa?`
+      ? shortPrompt
+        ? `Hujambo ${name}! Tuko kwenye swali la ${topic}: "${shortPrompt}" Unafikiria nini au ungependa dokezo?`
         : `Hujambo ${name}! Mimi ni Kito. Tuko ${ctx.island.name} tukigundua ${ctx.island.lessonTitle}. Ungependa tuanze na wazo gani?`
-      : ctx.activeQuestion
-        ? `Hey ${name}, I'm right here with you on ${ctx.island.name}. What are you thinking for this question so far?`
+      : shortPrompt
+        ? `Hey ${name}! I see we're on ${topic}: "${shortPrompt}" What are you thinking so far, or want a hint?`
         : `Hey ${name}! I'm Kito. We're on ${ctx.island.name} exploring ${ctx.island.lessonTitle}. What's on your mind?`;
 
   return makeReply(text);
@@ -214,6 +400,7 @@ function buildOfflineConversationalReply(params: {
   const lower = clean.toLowerCase();
   const sw = context.language === 'sw';
   const name = context.playerName || 'Explorer';
+  const act = context.activeActivity;
   const q = context.activeQuestion;
   const island = context.island;
 
@@ -237,9 +424,9 @@ function buildOfflineConversationalReply(params: {
       : pickFresh(['Go ahead — ', 'Oh yeah, tell me — ', 'Ah, good catch — '], kitoHistory)
     : '';
 
-  const coreExplanation = q
+  const coreExplanation = act?.explanation || (q
     ? (sw ? (q.explanationSw ?? q.explanation) : q.explanation)
-    : island.explanation;
+    : island.explanation);
 
   const sentences = coreExplanation
     .split(/(?<=[.!?])\s+/)
@@ -248,11 +435,15 @@ function buildOfflineConversationalReply(params: {
   const firstSentence = sentences[0] || coreExplanation;
   const secondSentence = sentences[1] || island.lessonIntro;
 
-  const coreHint = q
+  const coreHint = act?.hint || (q
     ? (sw ? (q.hintSw ?? q.hint) : q.hint)
-    : firstSentence;
+    : firstSentence);
 
-  const correctOptionText = q ? q.options[q.correctAnswer] ?? '' : island.options[island.answer] ?? '';
+  const correctOptionText = act?.kind === 'mcq' && typeof act.correctAnswer === 'number'
+    ? act.options?.[act.correctAnswer] ?? ''
+    : q ? q.options[q.correctAnswer] ?? '' : island.options[island.answer] ?? '';
+  const activePromptText = getCurrentQuestionPrompt(context);
+  const hasActiveQuestion = Boolean(activePromptText);
 
   // 2. Casual / personal / small talk so Kito feels like a real buddy
   if (/\b(how are you|how's it going|what's up|how do you feel|habari yako|ukoje|mambo vipi)\b/.test(lower)) {
@@ -426,8 +617,38 @@ function buildOfflineConversationalReply(params: {
     );
   }
 
-  // 9. Stuck / confused / simpler explanation
+  // 8b. Asking which question we are currently on / read the question aloud
+  if (/\b(which question|what question|what's the question|read the question|current question|swali gani|swali lipi|soma swali|tuko swali gani)\b/.test(lower)) {
+    if (activePromptText) {
+      const topic = getCurrentTopicLabel(context);
+      const taskNote =
+        act?.kind === 'order'
+          ? sw ? 'Hili ni fumbo la kupanga kwa mpangilio.' : 'This is an ordering puzzle.'
+          : act?.kind === 'match'
+            ? sw ? 'Hili ni fumbo la kuoanisha jozi.' : 'This is a matching puzzle.'
+            : act?.kind === 'short-problem'
+              ? sw ? 'Hili ni swali la kuandika jibu fupi.' : 'This is a short typed problem.'
+              : '';
+      return makeReply(
+        sw
+          ? `${lead}Tuko kwenye swali la ${topic}: "${activePromptText}" ${taskNote} Ungependa dokezo la kuanza?`
+          : `${lead}We're on this ${topic} question: "${activePromptText}" ${taskNote} Want a hint to get started?`
+      );
+    }
+  }
+
+  // 9. Stuck / confused / simpler explanation — NEVER spoil the answer while working on a question
   if (/\b(simple|simpler|easier|don't get it|don't understand|confused|stuck|lost|hard|difficult|sielewi|ngumu|rahisi|nimekwama)\b/.test(lower)) {
+    if (hasActiveQuestion) {
+      return makeReply(
+        buildVariedSocraticHint({
+          ctx: context,
+          coreHint,
+          kitoHistory,
+          lead,
+        })
+      );
+    }
     return makeReply(
       pickFresh(
         sw
@@ -454,27 +675,23 @@ function buildOfflineConversationalReply(params: {
     );
   }
 
-  // 11. Hint / help / answer request
-  if (/\b(hint|clue|help|stuck|which one|what's the answer|dokezo|msaada|jibu)\b/.test(lower)) {
+  // 11. Hint / help / answer request — Socratic, varied, never spoils the answer
+  if (/\b(hint|clue|help|another hint|different hint|more help|stuck|which one|what's the answer|tell me the answer|give me the answer|dokezo|msaada|jibu|nisaidie)\b/.test(lower)) {
+    const askedForAnswer = /\b(what's the answer|tell me the answer|give me the answer|which one|jibu ni lipi|nipe jibu|ni ipi)\b/.test(lower);
     return makeReply(
-      pickFresh(
-        sw
-          ? [
-              `${lead}Nikupe dokezo dogo bila kukupa jibu moja kwa moja: ${coreHint} Unahisi ni chaguo gani?`,
-              `${lead}Angalia hapa: ${coreHint} Ukilinganisha na machaguo yaliyopo, lipi linafaa zaidi?`,
-            ]
-          : [
-              `${lead}Here's a nudge without spoiling it: ${coreHint} Looking at the options, which one fits that best?`,
-              `${lead}Focus on this clue: ${coreHint} What's your best guess now?`,
-            ],
-        kitoHistory
-      )
+      buildVariedSocraticHint({
+        ctx: context,
+        coreHint,
+        kitoHistory,
+        lead,
+        askedForAnswer,
+      })
     );
   }
 
   // 12. Quiz / practice request
   if (/\b(quiz|test me|ask me|practice|niulize|mtihani|jaribu)\b/.test(lower)) {
-    const promptQ = q?.questionText ?? island.question;
+    const promptQ = activePromptText ?? island.question;
     return makeReply(
       sw
         ? `${lead}Sawa, nikuulize hii: ${promptQ} Niambie unafikiri nini!`
@@ -483,22 +700,33 @@ function buildOfflineConversationalReply(params: {
   }
 
   // 13. Student guesses an option (A/B/C/D)
-  if (q) {
+  const optionCount = act?.options?.length ?? q?.options.length ?? 0;
+  const correctIdx = act?.correctAnswer ?? q?.correctAnswer;
+  if (optionCount > 0 && typeof correctIdx === 'number') {
     const optMatch = lower.match(/\b(?:option|choice|answer|letter|is it|maybe|i think)?\s*([abcd])\b/i);
     if (optMatch && clean.length <= 28) {
       const idx = optMatch[1].toUpperCase().charCodeAt(0) - 65;
-      if (idx >= 0 && idx < q.options.length) {
-        if (idx === q.correctAnswer) {
+      if (idx >= 0 && idx < optionCount) {
+        if (idx === correctIdx) {
           return makeReply(
             sw
-              ? `${lead}Ndiyo kabisa, umepatia! ${firstSentence} Unahisi vizuri kuendelea?`
-              : `${lead}Yes, nailed it! ${firstSentence} How did you figure that one out?`
+              ? `${lead}Ndiyo kabisa, umepatia! Hilo ndilo wazo sahihi. Unahisi vizuri kuendelea na swali linalofuata?`
+              : `${lead}Yes, nailed it! That's the right reasoning. Ready to lock it in and try the next one?`
+          );
+        }
+        const specificFb = act?.wrongOptionFeedback?.[idx];
+        const specificText = specificFb ? (sw ? specificFb.explanationSw : specificFb.explanation) : '';
+        if (specificText && !containsDirectAnswer(specificText, getAnswerStringsToAvoid(context))) {
+          return makeReply(
+            sw
+              ? `${lead}Jaribio zuri, lakini si ${optMatch[1].toUpperCase()}. ${specificText} Ungejaribu ipi nyingine?`
+              : `${lead}Nice try checking ${optMatch[1].toUpperCase()}, though that's not quite it. ${specificText} Which other option looks closer?`
           );
         }
         return makeReply(
           sw
-            ? `${lead}Jaribio zuri sana, lakini si ${optMatch[1].toUpperCase()} bado. Kumbuka: ${coreHint} Ungejaribu ipi nyingine?`
-            : `${lead}Nice try checking ${optMatch[1].toUpperCase()}, though that's not quite it. Keep this in mind: ${coreHint} Which other option looks closer?`
+            ? `${lead}Jaribio zuri sana, lakini si ${optMatch[1].toUpperCase()} bado. ${buildVariedSocraticHint({ ctx: context, coreHint, kitoHistory, lead: '' })}`
+            : `${lead}Nice try checking ${optMatch[1].toUpperCase()}, though that's not quite it. ${buildVariedSocraticHint({ ctx: context, coreHint, kitoHistory, lead: '' })}`
         );
       }
     }
