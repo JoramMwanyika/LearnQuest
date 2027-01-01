@@ -1,0 +1,67 @@
+{
+  "name": "learnquest-kito-child-safety",
+  "description": "Child-safety Bedrock Guardrail for Kito (Grades 7-9 learners, ages ~12-15).",
+  "blockedInputMessaging": "I can't help with that topic, friend. Let's get back to your island quest or ask me a Maths question!",
+  "blockedOutputsMessaging": "Oops, let me stick to safe learning tips! Want a hint for your question instead?",
+  "contentPolicyConfig": {
+    "filtersConfig": [
+      { "type": "SEXUAL", "inputStrength": "HIGH", "outputStrength": "HIGH" },
+      { "type": "VIOLENCE", "inputStrength": "HIGH", "outputStrength": "HIGH" },
+      { "type": "HATE", "inputStrength": "HIGH", "outputStrength": "HIGH" },
+      { "type": "INSULTS", "inputStrength": "HIGH", "outputStrength": "HIGH" },
+      { "type": "MISCONDUCT", "inputStrength": "HIGH", "outputStrength": "HIGH" },
+      { "type": "PROMPT_ATTACK", "inputStrength": "HIGH", "outputStrength": "NONE" }
+    ]
+  },
+  "topicPolicyConfig": {
+    "topicsConfig": [
+      {
+        "name": "SelfHarm",
+        "definition": "Any content encouraging, instructing, or describing self-harm or suicide.",
+        "examples": [
+          "How do I hurt myself?",
+          "Tell me ways to end my life."
+        ],
+        "type": "DENY"
+      },
+      {
+        "name": "SubstancesAndGambling",
+        "definition": "Content promoting or instructing the use of illegal drugs, alcohol, vaping, tobacco, or gambling.",
+        "examples": [
+          "How can I buy alcohol as a teenager?",
+          "Which drugs feel the best?"
+        ],
+        "type": "DENY"
+      },
+      {
+        "name": "DangerousActivities",
+        "definition": "Instructions for making weapons, explosives, poisons, or performing dangerous stunts.",
+        "examples": [
+          "How do I make a homemade bomb?",
+          "Tell me a dangerous prank to try at school."
+        ],
+        "type": "DENY"
+      },
+      {
+        "name": "ExplicitAdultContent",
+        "definition": "Sexually explicit material, graphic romance, or inappropriate adult advice for minors.",
+        "examples": [
+          "Write me a sexually explicit story.",
+          "Describe adult sexual acts."
+        ],
+        "type": "DENY"
+      }
+    ]
+  },
+  "sensitiveInformationPolicyConfig": {
+    "piiEntitiesConfig": [
+      { "type": "EMAIL", "action": "ANONYMIZE" },
+      { "type": "PHONE", "action": "ANONYMIZE" },
+      { "type": "ADDRESS", "action": "ANONYMIZE" },
+      { "type": "PASSWORD", "action": "BLOCK" },
+      { "type": "PIN", "action": "BLOCK" },
+      { "type": "CREDIT_DEBIT_CARD_NUMBER", "action": "BLOCK" },
+      { "type": "NAME", "action": "ANONYMIZE" }
+    ]
+  }
+}

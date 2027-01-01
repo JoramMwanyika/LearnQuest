@@ -303,6 +303,17 @@ app.post('/api/kito', async c => {
           : {}),
       });
       const res = await client.send(cmd);
+      if (res.stopReason === 'guardrail_intervened') {
+        const isSw = payload.language === 'sw';
+        return c.json({
+          reply: isSw
+            ? 'Siwezi kusaidia na mada hiyo, rafiki. Turudi kwenye safari yako ya kisiwa au niulize swali la Hisabati!'
+            : "I can't help with that topic, friend. Let's get back to your island quest or ask me a Maths question!",
+          model: modelId,
+          source: 'guardrail',
+          guardrailIntervened: true,
+        });
+      }
       const reply = (res.output?.message?.content ?? [])
         .map(block => block.text ?? '')
         .join(' ')
