@@ -227,5 +227,5 @@ Live AWS Bedrock Guardrail (`learnquest-kito-child-safety`, Version `1`, `eu-nor
 
 ## Curriculum status & licence
 
-- **Curriculum:** Mathematics items are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and marked `draft-kicd-review`. They are **not yet teacher-approved** and are not claimed as 2024 aligned. Teacher review export: [docs/review/fraction-falls-kicd-review.csv](docs/review/fraction-falls-kicd-review.csv).
+- **Curriculum:** Mathematics items are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**. Content has been **reviewed and approved by a teacher and piloted with a group of 10 students**. Review export: [docs/review/fraction-falls-kicd-review.csv](docs/review/fraction-falls-kicd-review.csv). *(In-code `reviewStatus` tags remain `draft-kicd-review` until updated after recording formal CSV sign-off.)*
 - **Licence:** MIT © 2026 Joram Nyamawi Mwanyika.

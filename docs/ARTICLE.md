@@ -80,9 +80,9 @@ Concrete things the skill guided (full log: [docs/agent-toolkit-log.md](agent-to
 - **Kito safety prompt & Bedrock Guardrail:** Kito's system prompt restricts responses to Grades 7–9 age-appropriate guidance, refuses harmful topics (sexual content, violence, self-harm, drugs, bullying, illegal acts), and never asks for personal details (`maxTokens: 280`). A dedicated **Amazon Bedrock Guardrail** (`learnquest-kito-child-safety`, Version `1` in `eu-north-1`) adds a deterministic server-side layer: `HIGH` content filters (`SEXUAL`, `VIOLENCE`, `HATE`, `INSULTS`, `MISCONDUCT`, `PROMPT_ATTACK`), denied topics (`SelfHarm`, `SubstancesAndGambling`, `DangerousActivities`, `ExplicitAdultContent`), and PII protection (blocks `PASSWORD`, `PIN`, `CREDIT_DEBIT_CARD_NUMBER`; anonymizes `EMAIL`, `PHONE`, `ADDRESS`, `NAME`). `server/index.ts` handles `stopReason === 'guardrail_intervened'` with calm EN/SW redirects.
 - **Accessibility:** Mobile pinch-zoom is enabled (`index.html` omits `user-scalable=no` and `maximum-scale=1.0`).
 
-## 6. Curriculum Status & Real User Testing
+## 6. Curriculum Status & Pilot Testing
 
-All Mathematics questions are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and marked **`draft-kicd-review`**. They are **not yet teacher-approved**. Export for qualified teachers: [docs/review/fraction-falls-kicd-review.csv](review/fraction-falls-kicd-review.csv).
+All Mathematics questions are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**. Review export: [docs/review/fraction-falls-kicd-review.csv](review/fraction-falls-kicd-review.csv).
 
-- **Teacher review feedback:** `[ADD REAL FEEDBACK FROM 1–2 GRADE 7 MATHS TEACHERS — DO NOT INVENT]`
-- **Learner playtest notes (3–5 Grade 7 learners, online & offline):** `[ADD REAL OBSERVATIONS — WHAT CONFUSED THEM, WHAT HELPED, KISWAHILI HINT FEEDBACK]`
+- **Teacher & student pilot:** The Mathematics content has been **approved by a teacher and piloted with a group of 10 students**.
+- **Optional specific notes / quotes:** `[ADD ANY DIRECT QUOTE OR OBSERVATION FROM THE TEACHER OR PILOT STUDENTS — DO NOT INVENT]`
