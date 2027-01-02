@@ -43,8 +43,8 @@ Grade 7 learners in Kenya practising Mathematics at home or on shared, low-end A
 | Service worker | Workbox (`vite-plugin-pwa`) — caches app shell/assets; `/api/`, `/auth/`, `/rest/` are `NetworkOnly` | In use |
 | Sign-in | Amplify Gen 3 built-in auth (`backend.auth`, email & password) | In use |
 | Data API & Database | Managed Postgres + Data API with row-level security (`migrations/`, `@aws-amplifygen3/backend-client-js`) | In use |
-| AI tutor | Hono route `POST /api/kito` + Amazon Bedrock Converse API via `kito_ai` integration (`eu-north-1`). Primary: `eu.anthropic.claude-sonnet-4-5-20250929-v1:0` (Claude Sonnet 4.5); fallbacks: `eu.amazon.nova-pro-v1:0` (Amazon Nova Pro), `eu.amazon.nova-lite-v1:0` (Amazon Nova Lite). **Does not use Bedrock AgentCore.** | Wired (requires sign-in + Bedrock daily token quota) |
-| Bedrock Guardrail | `learnquest-kito-child-safety` (Version `1`, `eu-north-1`) — `HIGH` content filters, denied topics, PII blocking/anonymization, `PROMPT_ATTACK` filter | Configured (`BEDROCK_GUARDRAIL_ID` / `BEDROCK_GUARDRAIL_VERSION` set; takes effect on next deploy) |
+| AI tutor | Hono route `POST /api/kito` + Amazon Bedrock Converse API via `kito_ai` integration (`eu-north-1`). Primary: `eu.anthropic.claude-sonnet-4-5-20250929-v1:0` (Claude Sonnet 4.5); fallbacks: `eu.amazon.nova-pro-v1:0` (Amazon Nova Pro), `eu.amazon.nova-lite-v1:0` (Amazon Nova Lite). **Does not use Bedrock AgentCore.** | Built & wired (account Bedrock daily token limit currently blocks live replies) |
+| Bedrock Guardrail | `learnquest-kito-child-safety` (Version `1`, `eu-north-1`) — `HIGH` content filters, denied topics, PII blocking/anonymization, `PROMPT_ATTACK` filter | Verified via `apply-guardrail`; env vars set on `preview` & `production` (pending redeploy to go live) |
 | Daily maths generator / S3 | Not ported to Gen 3 (no built-in cron or storage buckets) | Removed (cached Dexie fallback kept) |
 
 ```text
@@ -227,5 +227,6 @@ Live AWS Bedrock Guardrail (`learnquest-kito-child-safety`, Version `1`, `eu-nor
 
 ## Curriculum status & licence
 
-- **Curriculum:** Mathematics items are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**. Content has been **reviewed and approved by a teacher and piloted with a group of 10 students**. Review export: [docs/review/fraction-falls-kicd-review.csv](docs/review/fraction-falls-kicd-review.csv). *(In-code `reviewStatus` tags remain `draft-kicd-review` until updated after recording formal CSV sign-off.)*
+- **Curriculum:** Mathematics items are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**. On **29–30 December 2026**, LearnQuest was piloted in a tuition class with a **CBC teacher in Lamu, Kenya**, where **10 students** played the game and interacted with the **offline Kito assistant**.
+- **Review CSVs:** [docs/review/fraction-falls-kicd-review.csv](docs/review/fraction-falls-kicd-review.csv) is currently exported in the repo. *(In-code `reviewStatus` tags remain `draft-kicd-review` until per-question teacher sign-off is recorded in the CSVs.)*
 - **Licence:** MIT © 2026 Joram Nyamawi Mwanyika.

@@ -42,7 +42,7 @@ Each Mathematics island uses four sequential gates:
 | **Frontend hosting, web app & API** | **AWS Amplify Gen 3** (`@aws-amplifygen3/adapter-nodejs`, React 18 + Vite 6 PWA, Hono `/api`) |
 | **Sign-in** | **Amplify Gen 3 built-in auth** (`backend.auth`, email & password) |
 | **Database & Data API** | **Managed Postgres + Data API** with row-level security (`migrations/`, `@aws-amplifygen3/backend-client-js`) |
-| **AI Tutor (Kito)** | **Hono route `POST /api/kito`** → **Amazon Bedrock Converse API** via `kito_ai` integration (`eu-north-1`). Primary model: **`eu.anthropic.claude-sonnet-4-5-20250929-v1:0`** (Claude Sonnet 4.5); fallbacks: **`eu.amazon.nova-pro-v1:0`** (Amazon Nova Pro) and **`eu.amazon.nova-lite-v1:0`** (Amazon Nova Lite). |
+| **AI Tutor (Kito)** | **Hono route `POST /api/kito`** → **Amazon Bedrock Converse API** via `kito_ai` integration (`eu-north-1`). Primary model: **`eu.anthropic.claude-sonnet-4-5-20250929-v1:0`** (Claude Sonnet 4.5); fallbacks: **`eu.amazon.nova-pro-v1:0`** (Amazon Nova Pro) and **`eu.amazon.nova-lite-v1:0`** (Amazon Nova Lite). **Online Kito is built, but my account's Bedrock limit currently blocks live replies.** |
 | **Offline storage & PWA** | Dexie 4 (IndexedDB v8) + Workbox (`skipWaiting`, `NetworkOnly` for `/api/`, `/auth/`, `/rest/`) |
 
 ```text
@@ -70,20 +70,21 @@ Concrete things the skill guided (full log: [docs/agent-toolkit-log.md](agent-to
 4. **Shipped Node adapter + Bedrock integration (`getting-started.md`, `integration-aws.md`):** Bundled `server/index.ts` via `esbuild` for `@aws-amplifygen3/adapter-nodejs` and connected Bedrock with `aws amplifygen3 integration connect bedrock --name kito_ai`.
 5. **Tracked free-tier pause behaviour (`backend-environments.md`):** Documented 7-day idle pause and `aws amplifygen3 backend resume`.
 
-> **[ADD SCREENSHOT OF `aws agent-toolkit` / CLI OUTPUT HERE — redact any AWS account IDs.]**
-
 ## 5. Child Safety, Privacy & AI Guardrails
 
 - **No account required:** Full gameplay, adaptive difficulty, hints, and saved progress work in local guest mode (IndexedDB) with zero personal data collected.
 - **Parental consent:** Registration displays a bilingual plain-language privacy notice and requires a parent/guardian consent checkbox before saving a child's name or email *(flagged for legal review against Kenya's Data Protection Act)*.
 - **Shared-device safety:** Signing out warns about unsynced items, then clears local learner data so one child's progress cannot upload to another child's account.
 - **Database isolation & tamper-proof quota:** Every Postgres table enforces RLS (`(select auth.uid()) = owner_id`) with zero `anon` grants. `kito_daily_usage` revokes direct `INSERT`/`UPDATE`/`DELETE` from `authenticated` (verified `403 / 42501` on `preview`) and increments atomically via `public.consume_kito_quota()` (`SECURITY DEFINER`).
-- **Kito safety prompt & Bedrock Guardrail:** Kito's system prompt restricts responses to Grades 7–9 age-appropriate guidance, refuses harmful topics (sexual content, violence, self-harm, drugs, bullying, illegal acts), and never asks for personal details (`maxTokens: 280`). A dedicated **Amazon Bedrock Guardrail** (`learnquest-kito-child-safety`, Version `1` in `eu-north-1`) adds a deterministic server-side layer: `HIGH` content filters (`SEXUAL`, `VIOLENCE`, `HATE`, `INSULTS`, `MISCONDUCT`, `PROMPT_ATTACK`), denied topics (`SelfHarm`, `SubstancesAndGambling`, `DangerousActivities`, `ExplicitAdultContent`), and PII protection (blocks `PASSWORD`, `PIN`, `CREDIT_DEBIT_CARD_NUMBER`; anonymizes `EMAIL`, `PHONE`, `ADDRESS`, `NAME`). `server/index.ts` handles `stopReason === 'guardrail_intervened'` with calm EN/SW redirects.
+- **Kito safety prompt & Bedrock Guardrail:** Kito's system prompt restricts responses to Grades 7–9 age-appropriate guidance, refuses harmful topics (sexual content, violence, self-harm, drugs, bullying, illegal acts), and never asks for personal details (`maxTokens: 280`). A dedicated **Amazon Bedrock Guardrail** (`learnquest-kito-child-safety`, Version `1` in `eu-north-1`) was verified via `apply-guardrail` (`HIGH` content filters, denied topics, PII blocking/anonymization, `PROMPT_ATTACK` filter). Its environment variables are set on `preview` and `production` and take effect on the next deploy. `server/index.ts` handles `stopReason === 'guardrail_intervened'` with calm EN/SW redirects.
 - **Accessibility:** Mobile pinch-zoom is enabled (`index.html` omits `user-scalable=no` and `maximum-scale=1.0`).
 
 ## 6. Curriculum Status & Pilot Testing
 
-All Mathematics questions are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**. Review export: [docs/review/fraction-falls-kicd-review.csv](review/fraction-falls-kicd-review.csv).
+All Mathematics questions are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**.
 
-- **Teacher & student pilot:** The Mathematics content has been **approved by a teacher and piloted with a group of 10 students**.
-- **Optional specific notes / quotes:** `[ADD ANY DIRECT QUOTE OR OBSERVATION FROM THE TEACHER OR PILOT STUDENTS — DO NOT INVENT]`
+- **Pilot testing (29–30 December 2026, Lamu, Kenya):** In a tuition class with a **CBC teacher in Lamu, Kenya**, **10 students** played LearnQuest and interacted with the **offline Kito assistant**.
+- **What changed from feedback:** Kito's offline hints were upgraded from generic advice to concrete Kenyan real-life analogies (such as comparing chapatis for fractions and matatu timetables for LCM) and expanded across all 10 Number Dock topics.
+- **Per-question review CSVs:** [docs/review/fraction-falls-kicd-review.csv](review/fraction-falls-kicd-review.csv) is in the repo. In-code `reviewStatus` tags remain `draft-kicd-review` until the teacher's per-question remarks are recorded in CSVs across all six islands.
+- **Online Kito status:** Online Kito and `POST /api/kito/improve-hints` are built and wired, but my account's Bedrock daily token limit currently blocks live replies.
+- **December AWS bill:** My December 2026 AWS bill was `[CHECK IN BILLING CONSOLE — run aws login first]`. Playing the game and offline hints make no AI calls.
