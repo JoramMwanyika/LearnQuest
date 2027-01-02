@@ -29,7 +29,7 @@ Grade 7 learners in Kenya practising Mathematics at home or on shared, low-end A
 
 **Adapt.** Two wrong answers on a question immediately drop the subject to **Guided** and swap remaining unanswered questions within the same gate and activity type to the easier tier. Three consecutive first-try correct answers promote **Guided → Standard**, and three consecutive first-try correct answers promote **Standard → Challenge**. Adaptive profiles and seen-question records persist in IndexedDB (Dexie v8). Checkpoint question IDs lock on start so reloading mid-checkpoint shows the exact same question; completing or replaying a checkpoint clears the lock so the next run serves different questions.
 
-**Kito.** An optional voice-first tutor built with the browser Web Speech API in English and Kiswahili. Signed-in learners on a deployed backend get **Amazon Bedrock** responses via the Hono server route (`POST /api/kito`). When offline, signed out, rate-limited (`429`), or unavailable (`503`), Kito shows a clear bilingual message and falls back to built-in math/date helpers, lesson hints, and a child-safety-filtered Wikipedia lookup (when online).
+**Kito (Voice Tutor & Self-Improving Offline Hints).** An optional voice-first tutor built with the browser Web Speech API in English and Kiswahili. Kito **automatically detects the exact active question** on screen (including after tier changes, crate retries, or reloads) and guides learners using **real-life Kenyan analogies** (chapati slices, matatu timetables, KSh 100 notes, mangoes in bags, weighing scales, stepping stones) without spoiling the answer or using generic `"eliminate options"` advice. Whenever a learner misses a question or asks Kito for help, the app records an **anonymous** local signal (`src/offline/hintMemory.ts`, zero personal data). When online and signed in, `syncImprovedOfflineHints()` sends up to 6 highest-need signals to **`POST /api/kito/improve-hints`** (protected by the child-safety Bedrock Guardrail), caches the upgraded bilingual analogies locally, and serves them **first** next time the learner is offline. Signed-in online chats also reach **Amazon Bedrock** via `POST /api/kito`.
 
 **Revise.** Completed islands offer a **Revise Island / Marudio ya Kisiwa** button from the opened treasure crate to practise again without losing completion or granting duplicate rewards.
 
@@ -72,18 +72,20 @@ Browser (React 18 + Phaser 3 + Dexie v8 PWA)
 amplify.jsonc                   Amplify Gen 3 config (backend.auth, Node adapter build, spa_fallback)
 .gitattributes                  Enforces LF line endings on *.sql so migration checksums stay stable
 migrations/                     Managed Postgres schema, grants, RLS policies, and quota RPC
-server/index.ts                 Hono API server (/api/health, auth-gated /api/kito -> Bedrock)
+server/index.ts                 Hono API server (/api/health, auth-gated /api/kito & /api/kito/improve-hints -> Bedrock)
+scripts/kito-guardrail-config.json Child-safety Bedrock Guardrail configuration (no secrets/account IDs)
 src/
   App.tsx                       Main app shell, 4-gate quest flow, checkpoint locking, revision mode
   main.tsx                      ErrorBoundary + PWA service-worker update handling
   content.ts                    Subject ordering (Maths first), island gates, EN/SW UI labels
   curriculum.ts                 Island definitions and XP requirements (0/40/100/180/260/340)
   cloud/                        Gen 3 client, Postgres/RLS sync, Kito /api client, cached batch reader
-  ai/                           Kito voice conversation engine and bilingual offline fallbacks
+  ai/                           Kito voice conversation engine, Kenyan analogy library, and offline fallbacks
   components/                   Modals, ErrorBoundary, SubjectFlashDeck, TreasureCrateCard
   game/island/                  Bespoke Phaser art renderers for all 6 Maths islands
   learning/                     Adaptive engine, 4-gate quest pools, bilingual generators, validator
   offline/db.ts                 Dexie v8 schema and persistence helpers
+  offline/hintMemory.ts         Anonymous mistake/help log & cached Bedrock-improved offline hints
 e2e/                            Playwright browser tests (7 specs + shared helpers.ts)
 scripts/verify-gen3-preview.mjs Live RLS & /api/kito verification script (env vars only, no secrets)
 docs/agent-toolkit-log.md       AWS Agent Toolkit (aws-amplify skill) commands and verification log
@@ -181,30 +183,40 @@ There are no AWS credentials or secrets in this repository or in the browser.
 ## Checks
 
 ```bash
-npx tsc -b --noEmit                # TypeScript check
-npm test                           # 59 Vitest tests (7 files), no AWS needed
-npm run build                      # Production build + PWA precache
-npx playwright test --workers=1    # 12 browser tests (7 spec files) in local Chrome
+npx tsc -b --noEmit                # TypeScript check (passed)
+npm test                           # 70 Vitest tests (9 files), no AWS needed (passed)
+npm run build                      # Production build + PWA precache (passed)
+npx playwright test --workers=1    # 12 browser tests (7 spec files) in local Chrome (passed)
 ```
+
+Live AWS Bedrock Guardrail (`learnquest-kito-child-safety`, Version `1`, `eu-north-1`) was also verified via `aws bedrock-runtime apply-guardrail`:
+- Safe Maths question (`"Can you help me compare 1/2 and 1/4?"`) → `action: NONE` (allowed)
+- Unsafe prompt attack / dangerous request → `action: GUARDRAIL_INTERVENED` (blocked with friendly redirect)
+- PII (`password` + card number) → `action: GUARDRAIL_INTERVENED` (blocked with friendly redirect)
 
 ## What the tests cover
 
-| File | What it verifies |
-| :--- | :--- |
-| `src/learning/__tests__/adaptive.test.ts` | 2-wrong drop to Guided, 3/5 first-try promotions, unbiased shuffle, reload keys, Dexie migration |
-| `src/learning/__tests__/fractionFalls.test.ts` | Fraction Falls bilingual hints, distractors, and quest structure |
-| `src/learning/__tests__/numberDockGenerator.test.ts` | `>= 100` unique `kicd-2021-draft` items/tier, Kiswahili number words, validator fraction/percent parsing, rejects `"40 + 2"` marked as `41` |
-| `src/learning/__tests__/allMathsIslands.test.ts` | All 6 islands open, exact XP, bespoke art, `>= 24`/tier, unseen-first ordering, `restoreActivitiesByIds` |
-| `src/learning/__tests__/part1Bugs.test.ts` | Exact short-answer grading, `rrg-gb1` unique options, Maths first, crate retry exclusions |
-| `src/learning/__tests__/safetyAndRecovery.test.ts` | Child-safety topic filter and per-user Kito rate limiting |
-| `src/learning/__tests__/gateStructure.test.ts` | Strict 4-gate separation, counts/types, bilingual text, and misconception feedback across all 6 Maths islands × 3 tiers |
-| `e2e/adaptive.spec.ts` | 2 wrong answers drop to Guided immediately, reopen serves Guided, persists on reload |
-| `e2e/checkpoint-persistence.spec.ts` | Reload mid-checkpoint keeps Q1; finishing and replaying Trail Gate serves different questions |
-| `e2e/fraction-falls.spec.ts` | EN/SW misconception hints, New Set hidden, Light 3 lanterns / Taa 3 |
-| `e2e/all-gates.spec.ts` | Plays all 4 gates on all 6 Maths islands at `390×844` phone viewport (wrong→right on mcq, order, match, short-problem), opens crate, zero horizontal overflow |
-| `e2e/crate-retry.spec.ts` | Failed Treasure Crate (`3/5`) prompts retry and serves 5 fresh unseen questions |
-| `e2e/kiswahili.spec.ts` | Kiswahili mode translates gate labels, mode pills, buttons, adaptive badge, and hints with no stray English |
-| `e2e/offline.spec.ts` | Loads once, goes offline, reloads, and plays Trail Gate with hints without internet |
+| Test / File | What it covered | Result |
+| :--- | :--- | :--- |
+| `npx tsc -b --noEmit` | Full TypeScript compilation across app and tests | **PASS** (exit `0`) |
+| `npm run build` | Production Vite 6 bundle + Workbox PWA precache (`dist/sw.js`, 34 entries) | **PASS** (exit `0`) |
+| `src/learning/__tests__/adaptive.test.ts` | 2-wrong drop to Guided, 3-in-a-row first-try promotions (Guided → Standard → Challenge), unbiased shuffle, reload keys, Dexie migration | **PASS** (19/19) |
+| `src/learning/__tests__/fractionFalls.test.ts` | Fraction Falls bilingual hints, distractors, and quest structure | **PASS** (11/11) |
+| `src/learning/__tests__/numberDockGenerator.test.ts` | `>= 100` unique `kicd-2021-draft` items/tier, Kiswahili number words, validator fraction/percent parsing, rejects `"40 + 2"` marked as `41` | **PASS** (7/7) |
+| `src/learning/__tests__/allMathsIslands.test.ts` | All 6 islands open, exact XP, bespoke art, `>= 24`/tier, unseen-first ordering, `restoreActivitiesByIds` | **PASS** (5/5) |
+| `src/learning/__tests__/part1Bugs.test.ts` | Exact short-answer grading, `rrg-gb1` unique options, Maths first, crate retry exclusions | **PASS** (4/4) |
+| `src/learning/__tests__/safetyAndRecovery.test.ts` | Child-safety topic filter and per-user Kito rate limiting | **PASS** (2/2) |
+| `src/learning/__tests__/gateStructure.test.ts` | Strict 4-gate separation, counts/types, bilingual text, and misconception feedback across all 6 Maths islands × 3 tiers | **PASS** (11/11) |
+| `src/ai/__tests__/kitoOfflineGuide.test.ts` | Automatic active-question detection, 3+ distinct non-spoiling hints in EN/SW, Kenyan analogies (chapati, matatu, mangoes), zero `"eliminate"` advice, all 10 Number Dock topics covered | **PASS** (8/8) |
+| `src/ai/__tests__/hintMemory.test.ts` | Anonymous mistake & Kito-help recording (zero personal data), batch cap of 6 prioritized by need, Bedrock-upgraded offline hints served first, re-queueing after new misses | **PASS** (3/3) |
+| `e2e/adaptive.spec.ts` | 2 wrong answers drop to Guided immediately, reopen serves Guided, persists on reload | **PASS** (1/1) |
+| `e2e/checkpoint-persistence.spec.ts` | Reload mid-checkpoint keeps Q1; finishing and replaying Trail Gate serves different questions | **PASS** (1/1) |
+| `e2e/fraction-falls.spec.ts` | EN/SW misconception hints, New Set hidden, Light 3 lanterns / Taa 3 | **PASS** (1/1) |
+| `e2e/all-gates.spec.ts` | Plays all 4 gates on all 6 Maths islands at `390×844` phone viewport (wrong→right on mcq, order, match, short-problem), opens crate, zero horizontal overflow | **PASS** (6/6) |
+| `e2e/crate-retry.spec.ts` | Failed Treasure Crate (`3/5`) prompts retry and serves 5 fresh unseen questions | **PASS** (1/1) |
+| `e2e/kiswahili.spec.ts` | Kiswahili mode translates gate labels, mode pills, buttons, adaptive badge, and hints with no stray English | **PASS** (1/1) |
+| `e2e/offline.spec.ts` | Loads once, goes offline, reloads, and plays Trail Gate with hints without internet | **PASS** (1/1) |
+| `aws bedrock-runtime apply-guardrail` | Live `eu-north-1` check of `learnquest-kito-child-safety` (v1): safe Maths allowed, bomb/prompt-attack blocked, password/card PII blocked | **PASS** (3/3) |
 
 ## Known limitations
 

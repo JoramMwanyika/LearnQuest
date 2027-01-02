@@ -1,4 +1,5 @@
 import type { ActiveActivityContext } from './kitoConversation';
+import { getImprovedHintPack } from '../offline/hintMemory';
 
 interface SmartHintSet {
   en: string[];
@@ -15,6 +16,19 @@ function includesAny(text: string, words: string[]): boolean {
  * Never uses lazy advice like "eliminate an option".
  */
 export function getSmartAnalogiesForActivity(
+  act: ActiveActivityContext | null | undefined,
+  islandId: string
+): SmartHintSet {
+  const builtIn = getBuiltInAnalogies(act, islandId);
+  const upgraded = getImprovedHintPack(act?.id, islandId, act?.topic);
+  if (!upgraded) return builtIn;
+  return {
+    en: [...upgraded.en, ...builtIn.en],
+    sw: [...upgraded.sw, ...builtIn.sw],
+  };
+}
+
+function getBuiltInAnalogies(
   act: ActiveActivityContext | null | undefined,
   islandId: string
 ): SmartHintSet {

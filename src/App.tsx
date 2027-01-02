@@ -32,6 +32,8 @@ import {
 } from './offline/db';
 import { syncPendingProgress } from './cloud/sync';
 import { fetchAndCacheDailyMathsBatch } from './cloud/dailyMathsClient';
+import { syncImprovedOfflineHints } from './cloud/hintSync';
+import { recordHintSignal } from './offline/hintMemory';
 import type { CurriculumQuestion, Island, IslandQuestProgress, Language, LearningMode, LocalUserProfile, PlayerInventoryState, PostBattleSummary, QuestCheckpointId, StudentMasteryRecord, SubjectId } from './types';
 import { computeLevelFromXp } from './game/combat/PlayerCombat';
 import { SHIELD_REGISTRY, WEAPON_REGISTRY } from './game/combat/WeaponSystem';
@@ -1072,11 +1074,32 @@ export default function App() {
     })();
   }
 
+  useEffect(() => {
+    const runHintSync = () => {
+      void syncImprovedOfflineHints(grade);
+    };
+    runHintSync();
+    window.addEventListener('online', runHintSync);
+    return () => window.removeEventListener('online', runHintSync);
+  }, [grade]);
+
   function handleActivityMistake(activity: QuestActivityItem, nextWrongCount: number, customHint?: string) {
     setGuardianCombo(0);
     setSeenQuestionIdsInQuest(prev => (prev.includes(activity.id) ? prev : [...prev, activity.id]));
     if (selected) {
       void markQuestionSeen(selected.id, adaptivePlanProfile.tier, activity.id);
+      const lastMisconception =
+        answer !== null ? activity.wrongOptionFeedback?.[answer]?.misconceptionId : undefined;
+      recordHintSignal({
+        questionId: activity.id,
+        islandId: selected.id,
+        topic: activity.topic,
+        topicSw: activity.topicSw,
+        prompt: getActivityText(activity, language).prompt,
+        kind: activity.kind,
+        reason: 'wrong-answer',
+        misconceptionId: lastMisconception,
+      });
     }
     if (nextWrongCount === 1) {
       recordEffortAttempt(true, customHint);
@@ -1226,30 +1249,30 @@ export default function App() {
     () => {
       const currentAct = showLesson && activeActivity && activeActivityText
         ? {
-            id: activeActivity.id,
-            kind: activeActivity.kind,
-            topic: activeActivity.topic,
-            topicSw: activeActivity.topicSw,
-            prompt: activeActivityText.prompt,
-            options: activeActivityText.options,
-            correctAnswer: activeActivity.correctAnswer,
-            hint: activeActivityText.hint,
-            explanation: activeActivityText.explanation,
-            orderSteps: activeActivityText.orderSteps,
-            matchPairs: activeActivity.matchPairs?.map(p => ({
-              left: language === 'sw' ? p.leftSw : p.left,
-              right: language === 'sw' ? p.rightSw : p.right,
-            })),
-            acceptedAnswers: activeActivity.acceptedAnswers,
-            wrongOptionFeedback: activeActivity.wrongOptionFeedback,
-            wrongAttemptsOnStep,
-            lastWrongOptionIndex:
-              answer !== null &&
+          id: activeActivity.id,
+          kind: activeActivity.kind,
+          topic: activeActivity.topic,
+          topicSw: activeActivity.topicSw,
+          prompt: activeActivityText.prompt,
+          options: activeActivityText.options,
+          correctAnswer: activeActivity.correctAnswer,
+          hint: activeActivityText.hint,
+          explanation: activeActivityText.explanation,
+          orderSteps: activeActivityText.orderSteps,
+          matchPairs: activeActivity.matchPairs?.map(p => ({
+            left: language === 'sw' ? p.leftSw : p.left,
+            right: language === 'sw' ? p.rightSw : p.right,
+          })),
+          acceptedAnswers: activeActivity.acceptedAnswers,
+          wrongOptionFeedback: activeActivity.wrongOptionFeedback,
+          wrongAttemptsOnStep,
+          lastWrongOptionIndex:
+            answer !== null &&
               typeof activeActivity.correctAnswer === 'number' &&
               answer !== activeActivity.correctAnswer
-                ? answer
-                : null,
-          }
+              ? answer
+              : null,
+        }
         : null;
 
       return {
@@ -1261,37 +1284,37 @@ export default function App() {
         playMode: showLesson ? 'lesson' : playMode,
         activeQuestion: currentAct
           ? {
-              questionId: currentAct.id,
-              grade,
-              subject,
-              islandId: (selected ?? activePlayIsland).id,
-              objectiveId: activeActivity?.objectiveId ?? '',
-              learningObjective: selectedLesson?.objective ?? currentAct.topic,
-              topic: currentAct.topic,
-              difficulty: (activeActivity?.difficulty ?? 1) as 1 | 2 | 3 | 4,
-              difficultyLabel:
-                adaptiveProfile.tier === 'gentle'
-                  ? 'Recall'
-                  : adaptiveProfile.tier === 'challenge'
-                    ? 'Application'
-                    : 'Understanding',
-              questionText: currentAct.prompt,
-              options: currentAct.options ?? [],
-              correctAnswer: currentAct.correctAnswer ?? 0,
-              hint: currentAct.hint,
-              hintSw: activeActivity?.hintSw,
-              explanation: currentAct.explanation,
-              explanationSw: activeActivity?.explanationSw,
-              misconceptionTag: activeActivity?.topic ?? '',
-              masteryClassification:
-                activeCheckpoint === 'final-crate'
-                  ? 'synthesis'
-                  : activeCheckpoint === 'guardian-bridge'
-                    ? 'applied'
-                    : activeCheckpoint === 'puzzle-ruins'
-                      ? 'conceptual'
-                      : 'foundational',
-            }
+            questionId: currentAct.id,
+            grade,
+            subject,
+            islandId: (selected ?? activePlayIsland).id,
+            objectiveId: activeActivity?.objectiveId ?? '',
+            learningObjective: selectedLesson?.objective ?? currentAct.topic,
+            topic: currentAct.topic,
+            difficulty: (activeActivity?.difficulty ?? 1) as 1 | 2 | 3 | 4,
+            difficultyLabel:
+              adaptiveProfile.tier === 'gentle'
+                ? 'Recall'
+                : adaptiveProfile.tier === 'challenge'
+                  ? 'Application'
+                  : 'Understanding',
+            questionText: currentAct.prompt,
+            options: currentAct.options ?? [],
+            correctAnswer: currentAct.correctAnswer ?? 0,
+            hint: currentAct.hint,
+            hintSw: activeActivity?.hintSw,
+            explanation: currentAct.explanation,
+            explanationSw: activeActivity?.explanationSw,
+            misconceptionTag: activeActivity?.topic ?? '',
+            masteryClassification:
+              activeCheckpoint === 'final-crate'
+                ? 'synthesis'
+                : activeCheckpoint === 'guardian-bridge'
+                  ? 'applied'
+                  : activeCheckpoint === 'puzzle-ruins'
+                    ? 'conceptual'
+                    : 'foundational',
+          }
           : showLesson
             ? activeCurriculumQuestion
             : null,
@@ -2283,7 +2306,7 @@ export default function App() {
                   <h2>{language === 'sw' ? LESSON_TITLE_SW[selected.id] ?? selected.lessonTitle : selected.lessonTitle}</h2>
                 </div>
               </div>
-              <button type="button" className="modal-close lesson-clean-close" onClick={() => setShowLesson(false)} aria-label="Close"><X size={18}/></button>
+              <button type="button" className="modal-close lesson-clean-close" onClick={() => setShowLesson(false)} aria-label="Close"><X size={18} /></button>
             </div>
 
             <IslandQuestBar
@@ -2303,8 +2326,8 @@ export default function App() {
                 learnedPoints={
                   questPack
                     ? questPack.checkpoints['final-crate']
-                        .slice(0, 3)
-                        .map(item => getActivityText(item, language).explanation)
+                      .slice(0, 3)
+                      .map(item => getActivityText(item, language).explanation)
                     : [selected.explanation]
                 }
                 nextIslandName={nextIslandOption?.name}
@@ -2357,9 +2380,9 @@ export default function App() {
                 onNextIsland={
                   nextIslandOption
                     ? () => {
-                        setShowLesson(false);
-                        triggerFlyTo(nextIslandOption, true);
-                      }
+                      setShowLesson(false);
+                      triggerFlyTo(nextIslandOption, true);
+                    }
                     : undefined
                 }
                 onDone={() => setShowLesson(false)}
@@ -2393,12 +2416,12 @@ export default function App() {
                     // Build & lock the 5 retry questions ONCE excluding every seen ID
                     const nextRetryPack = selected
                       ? buildQuestPackFromPool(subject, selected.id, fullIslandPool, {
-                          targetTier: liveProf.tier,
-                          targetDifficulty: getTargetDifficultyForTier(liveProf.tier),
-                          reviewObjectiveIds: getReviewObjectiveIds(liveProf),
-                          shuffleSeed: crateRetryRound + questionRound + 1,
-                          excludeCrateIds: [...allSeen],
-                        })
+                        targetTier: liveProf.tier,
+                        targetDifficulty: getTargetDifficultyForTier(liveProf.tier),
+                        reviewObjectiveIds: getReviewObjectiveIds(liveProf),
+                        shuffleSeed: crateRetryRound + questionRound + 1,
+                        excludeCrateIds: [...allSeen],
+                      })
                       : null;
                     const lockedItems = nextRetryPack?.retryPool.slice(0, 5) ?? [];
                     const lockedIds = lockedItems.map(i => i.id);
@@ -2462,7 +2485,7 @@ export default function App() {
                       title={t.listen}
                       aria-label={t.listen}
                     >
-                      <Volume2 size={15}/>
+                      <Volume2 size={15} />
                       <span>{t.listen}</span>
                     </button>
                     <button
@@ -2473,7 +2496,7 @@ export default function App() {
                         setShowKitoTutor(true);
                       }}
                     >
-                      <Mic size={15}/>
+                      <Mic size={15} />
                       <span>{language === 'sw' ? 'Kito' : 'Ask Kito'}</span>
                     </button>
                     {!questPack?.hasTierPools && (
@@ -2484,7 +2507,7 @@ export default function App() {
                         onClick={() => void refreshWithAIQuestions()}
                         title={language === 'sw' ? 'Maswali Mapya' : 'New Questions'}
                       >
-                        <Sparkles size={15}/>
+                        <Sparkles size={15} />
                         <span>{isGeneratingQuestions ? '…' : language === 'sw' ? 'Seti Mpya' : 'New Set'}</span>
                       </button>
                     )}
@@ -2602,7 +2625,7 @@ export default function App() {
                     <span>
                       {language === 'sw' ? 'Swali' : 'Question'} {missionStep + 1} / {activeActivities.length}
                     </span>
-                    <div><i style={{ width: `${((missionStep + 1) / Math.max(1, activeActivities.length)) * 100}%` }}/></div>
+                    <div><i style={{ width: `${((missionStep + 1) / Math.max(1, activeActivities.length)) * 100}%` }} /></div>
                     <b className={`adaptive-badge tier-${adaptiveProfile.tier}`}>
                       {getAdaptiveBadgeLabel(adaptiveProfile.tier, language === 'sw')}
                     </b>
@@ -2691,7 +2714,7 @@ export default function App() {
                             >
                               <span className="answer-letter">{String.fromCharCode(65 + i)}</span>
                               <span className="answer-text">{option}</span>
-                              {isChosen && <Check size={17} className="answer-check"/>}
+                              {isChosen && <Check size={17} className="answer-check" />}
                             </button>
                           );
                         })}
@@ -2714,7 +2737,7 @@ export default function App() {
                           >
                             <span className="answer-letter">{String.fromCharCode(65 + i)}</span>
                             <span className="answer-text">{option}</span>
-                            {(isRight || revealRight) && <Check size={17} className="answer-check"/>}
+                            {(isRight || revealRight) && <Check size={17} className="answer-check" />}
                           </button>
                         );
                       })}
@@ -2724,7 +2747,7 @@ export default function App() {
 
                 {(hint || (adaptiveProfile.tier === 'gentle' && activeActivityText?.hint)) && (
                   <div className="hint-card lesson-clean-hint">
-                    <Sparkles size={16}/>
+                    <Sparkles size={16} />
                     <p>{hint || activeActivityText?.hint}</p>
                   </div>
                 )}
@@ -2736,12 +2759,12 @@ export default function App() {
                 )}
                 {!stepSolved && wrongAttemptsOnStep >= 2 && activeActivityText && (
                   <div className="feedback right lesson-clean-feedback">
-                    <Sparkles size={16}/> <span><strong>{t.answerExplained}</strong> {activeActivityText.explanation}</span>
+                    <Sparkles size={16} /> <span><strong>{t.answerExplained}</strong> {activeActivityText.explanation}</span>
                   </div>
                 )}
                 {stepSolved && activeActivityText && (
                   <div className="feedback right lesson-clean-feedback">
-                    <Check size={16}/> {activeActivityText.explanation}
+                    <Check size={16} /> {activeActivityText.explanation}
                   </div>
                 )}
 
@@ -2756,7 +2779,7 @@ export default function App() {
                       speak(nextHint);
                     }}
                   >
-                    <HelpCircle size={16}/> {t.askKitoShort}
+                    <HelpCircle size={16} /> {t.askKitoShort}
                   </button>
                   <button
                     type="button"
@@ -2770,7 +2793,7 @@ export default function App() {
                         : t.nextBtn
                       : activeCheckpoint === 'final-crate'
                         ? t.openCrate
-                        : t.nextCheckpoint} <ChevronRight size={18}/>
+                        : t.nextCheckpoint} <ChevronRight size={18} />
                   </button>
                 </div>
               </>
@@ -2782,8 +2805,8 @@ export default function App() {
       {showCloudAuth && (
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowCloudAuth(false); }}>
           <section className="cloud-modal">
-            <button className="modal-close" onClick={() => setShowCloudAuth(false)}><X/></button>
-            <div className="eyebrow"><Cloud size={15}/> LEARNQUEST CLOUD</div>
+            <button className="modal-close" onClick={() => setShowCloudAuth(false)}><X /></button>
+            <div className="eyebrow"><Cloud size={15} /> LEARNQUEST CLOUD</div>
             <h2>Save your journey</h2>
             <p>Your learning progress is stored on this device first. Sign in to connect your profile and synchronise progress with AWS.</p>
             {cloudMessage && <div className="feedback">{cloudMessage}</div>}
@@ -2915,7 +2938,7 @@ export default function App() {
         onClose={() => setShowKitoTutor(false)}
       />
 
-      {toast && <div className="toast"><Sparkles size={16}/>{toast}</div>}
+      {toast && <div className="toast"><Sparkles size={16} />{toast}</div>}
 
       {isPhoneLayout && !isLandscape && !dismissLandscapePrompt && (
         <section className="mobile-landscape-prompt" role="dialog" aria-labelledby="mobile-landscape-title">

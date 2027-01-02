@@ -337,6 +337,150 @@ app.post('/api/kito', async c => {
   );
 });
 
+interface IncomingHintSignal {
+  questionId?: string;
+  islandId?: string;
+  topic?: string;
+  topicSw?: string;
+  prompt?: string;
+  kind?: string;
+  wrongCount?: number;
+  kitoHelpCount?: number;
+  misconceptionIds?: string[];
+}
+
+app.post('/api/kito/improve-hints', async c => {
+  const authHeader = c.req.header('authorization');
+  const user = await verifyBearerToken(authHeader);
+  if (!user || !authHeader) {
+    return c.json({ error: 'Authentication required.' }, 401);
+  }
+
+  const rate = await consumePersistentDailyQuota(authHeader, user.id);
+  if (!rate.allowed) {
+    return c.json({ error: rate.reason, rateLimited: true }, 429);
+  }
+
+  let body: { grade?: number; items?: IncomingHintSignal[] };
+  try {
+    body = (await c.req.json()) as { grade?: number; items?: IncomingHintSignal[] };
+  } catch {
+    return c.json({ error: 'Invalid JSON request body.' }, 400);
+  }
+
+  const rawItems = Array.isArray(body.items) ? body.items.slice(0, 6) : [];
+  const items = rawItems
+    .map(item => ({
+      questionId: sanitizeText(item.questionId, 80),
+      islandId: sanitizeText(item.islandId, 60),
+      topic: sanitizeText(item.topic, 80),
+      topicSw: sanitizeText(item.topicSw, 80),
+      prompt: sanitizeText(item.prompt, 320),
+      kind: sanitizeText(item.kind, 24),
+      wrongCount: Math.max(0, Math.min(99, Number(item.wrongCount ?? 0))),
+      kitoHelpCount: Math.max(0, Math.min(99, Number(item.kitoHelpCount ?? 0))),
+      misconceptionIds: Array.isArray(item.misconceptionIds)
+        ? item.misconceptionIds.slice(0, 6).map(m => sanitizeText(m, 60)).filter(Boolean)
+        : [],
+    }))
+    .filter(item => item.questionId && item.prompt);
+
+  if (items.length === 0) {
+    return c.json({ hints: [] });
+  }
+
+  const grade = Math.min(12, Math.max(1, Number(body.grade ?? 7)));
+  const systemPrompt = [
+    `You are Kito, a warm Grade ${grade} Kenyan Mathematics tutor creating BETTER OFFLINE hints.`,
+    `For each missed question below, write 2 short, concrete teaching hints in English ("en") and 2 matching hints in Kiswahili ("sw").`,
+    `Rules:`,
+    `- NEVER reveal or imply the final numeric/letter answer to the question.`,
+    `- NEVER tell the student to "eliminate options" or guess.`,
+    `- Always teach HOW to solve using a real-life Kenyan analogy (chapati, mandazi, matatu timetable, KSh notes, mangoes in bags, water jug, weighing scale) or a parallel worked example with DIFFERENT small numbers.`,
+    `- Keep each hint concise (1-2 clear sentences), child-safe, plain text (no markdown).`,
+    `- Output ONLY valid JSON matching: {"hints":[{"questionId":"...","en":["...","..."],"sw":["...","..."]}]}`,
+  ].join('\n');
+
+  const userPrompt = `Missed questions (anonymous aggregates — no learner identity):\n${JSON.stringify(items)}`;
+  const client = getBedrock();
+
+  for (const modelId of MODEL_CANDIDATES) {
+    try {
+      const cmd = new ConverseCommand({
+        modelId,
+        system: [{ text: systemPrompt }],
+        messages: [{ role: 'user', content: [{ text: userPrompt }] }],
+        inferenceConfig: {
+          maxTokens: 900,
+          temperature: 0.4,
+        },
+        ...(GUARDRAIL_ID
+          ? {
+              guardrailConfig: {
+                guardrailIdentifier: GUARDRAIL_ID,
+                guardrailVersion: GUARDRAIL_VERSION,
+              },
+            }
+          : {}),
+      });
+      const res = await client.send(cmd);
+      if (res.stopReason === 'guardrail_intervened') {
+        return c.json({ hints: [], guardrailIntervened: true });
+      }
+      const rawText = (res.output?.message?.content ?? [])
+        .map(block => block.text ?? '')
+        .join(' ')
+        .trim();
+      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) continue;
+      const parsed = JSON.parse(jsonMatch[0]) as {
+        hints?: Array<{ questionId?: string; en?: unknown; sw?: unknown }>;
+      };
+      if (!Array.isArray(parsed?.hints)) continue;
+
+      const itemById = new Map(items.map(i => [i.questionId, i]));
+      const now = Date.now();
+      const validated = parsed.hints
+        .map(h => {
+          const meta = h.questionId ? itemById.get(h.questionId) : undefined;
+          if (!meta) return null;
+          const cleanList = (val: unknown) =>
+            Array.isArray(val)
+              ? val
+                  .filter((x): x is string => typeof x === 'string')
+                  .map(s => s.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 320))
+                  .filter(Boolean)
+                  .slice(0, 3)
+              : [];
+          const en = cleanList(h.en);
+          const sw = cleanList(h.sw);
+          if (en.length === 0 && sw.length === 0) return null;
+          return {
+            questionId: meta.questionId,
+            islandId: meta.islandId,
+            topic: meta.topic,
+            en,
+            sw,
+            source: 'bedrock' as const,
+            generatedAt: now,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      if (validated.length > 0) {
+        return c.json({ hints: validated, model: modelId, source: 'bedrock' });
+      }
+    } catch (err) {
+      console.warn(
+        `[Kito Improve-Hints] Model ${modelId} failed:`,
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  }
+
+  return c.json({ hints: [], source: 'fallback' }, 503);
+});
+
 const port = Number(process.env.PORT ?? 3000);
 const hostname = process.env.HOST ?? '0.0.0.0';
 

@@ -6,6 +6,7 @@ import {
   trySolveMathQuestion,
 } from './kitoKnowledge';
 import { getSmartAnalogiesForActivity } from './kitoSmartHints';
+import { recordHintSignal } from '../offline/hintMemory';
 
 export type VoiceTurnState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'paused';
 export type PauseSensitivity = 'relaxed' | 'natural' | 'snappy';
@@ -670,6 +671,17 @@ function buildOfflineConversationalReply(params: {
 
   // 11. Hint / help / answer request — Socratic, varied, never spoils the answer
   if (/\b(hint|clue|help|another hint|different hint|more help|stuck|which one|what's the answer|tell me the answer|give me the answer|dokezo|msaada|jibu|nisaidie)\b/.test(lower)) {
+    if (act) {
+      recordHintSignal({
+        questionId: act.id,
+        islandId: context.island.id,
+        topic: act.topic,
+        topicSw: act.topicSw,
+        prompt: act.prompt,
+        kind: act.kind,
+        reason: 'kito-help',
+      });
+    }
     const askedForAnswer = /\b(what's the answer|tell me the answer|give me the answer|which one|jibu ni lipi|nipe jibu|ni ipi)\b/.test(lower);
     return makeReply(
       buildVariedSocraticHint({
