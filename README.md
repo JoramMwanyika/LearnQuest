@@ -227,6 +227,6 @@ Live AWS Bedrock Guardrail (`learnquest-kito-child-safety`, Version `1`, `eu-nor
 
 ## Curriculum status & licence
 
-- **Curriculum:** Mathematics items are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**. On **29–30 December 2026**, LearnQuest was piloted in a tuition class with a **CBC teacher in Lamu, Kenya**, where **10 students** played the game and interacted with the **offline Kito assistant**.
+- **Curriculum:** Mathematics items are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**. On **29–30 December 2026**, LearnQuest was piloted in a tuition class with a **CBC teacher in Lamu, Kenya**, where **10 students** played the game and interacted with the **offline Kito assistant**. Students took part with parental permission.
 - **Review CSVs:** All 6 Grade 7 Maths islands in [docs/review/](docs/review/) contain the CBC teacher-reviewed CSVs (`1,056` items total). The teacher approved most questions (`946`), requested changes to `107`, and rejected `3` because two options showed the same answer. All `110` flagged edits have been applied (plus `4` bonus duplicates caught by the permanent regression test in `gateStructure.test.ts`). The in-app badge now reads **`Teacher-reviewed · KICD 2021 draft`** (while any AI daily batch item stays labeled `Draft · AI batch · not yet teacher-reviewed`).
 - **Licence:** MIT © 2026 Joram Nyamawi Mwanyika.

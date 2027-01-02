@@ -83,7 +83,7 @@ Concrete things the skill guided (full log: [docs/agent-toolkit-log.md](agent-to
 
 All Mathematics questions are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**.
 
-- **Pilot testing (29–30 December 2026, Lamu, Kenya):** In a tuition class with a **CBC teacher in Lamu, Kenya**, **10 students** played LearnQuest and interacted with the **offline Kito assistant**.
+- **Pilot testing (29–30 December 2026, Lamu, Kenya):** In a tuition class with a **CBC teacher in Lamu, Kenya**, **10 students** played LearnQuest and interacted with the **offline Kito assistant**. Students took part with parental permission.
 - **What changed from feedback:** Kito's offline hints were upgraded from generic advice to concrete Kenyan real-life analogies (such as comparing chapatis for fractions and matatu timetables for LCM) and expanded across all 10 Number Dock topics.
 - **Per-question review CSVs:** The teacher approved most questions (`946` of `1,056`), requested changes to `107` and rejected three because two options showed the same answer. I have applied all `110` edits (plus 4 bonus duplicates locked by unit tests). Next step: have the teacher check the corrected questions. The in-app badge now reads **`Teacher-reviewed · KICD 2021 draft`**.
 - **Online Kito status:** Online Kito and `POST /api/kito/improve-hints` are built and wired, but my account's Bedrock daily token limit currently blocks live replies.
