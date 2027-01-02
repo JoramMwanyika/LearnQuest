@@ -92,8 +92,8 @@ const BASE_FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> 
       options: ['1/2', '1/4', 'They are equal'],
       optionsSw: ['1/2', '1/4', 'Zote ni sawa'],
       correctAnswer: 0,
-      hint: 'Would you rather share 1 mandazi with 2 friends or 4 friends?',
-      hintSw: 'Ungependa kugawana mandazi 1 na marafiki 2 au marafiki 4?',
+      hint: 'Would you rather share 1 mandazi between 2 people or 4 people?',
+      hintSw: 'Ungependa kugawana mandazi 1 kati ya watu 2 au watu 4?',
       explanation: 'Cutting 1 whole into 2 pieces makes larger pieces than cutting it into 4, so 1/2 > 1/4.',
       explanationSw: 'Kukata 1 kamili katika vipande 2 kunatoa vipande vikubwa kuliko vipande 4, hivyo 1/2 > 1/4.',
       wrongOptionFeedback: {
@@ -152,8 +152,8 @@ const BASE_FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> 
       topicSw: 'Kutoa Sehemu za Tano',
       prompt: 'A jug holds 4/5 litre of water. Juma pours out 1/5 litre. How much is left?',
       promptSw: 'Mtungi una 4/5 lita ya maji. Juma amemwaga 1/5 lita. Yamebaki mangapi?',
-      options: ['3/5', '3/0', '5/5'],
-      optionsSw: ['3/5', '3/0', '5/5'],
+      options: ['3/5', '3/10', '5/5'],
+      optionsSw: ['3/5', '3/10', '5/5'],
       correctAnswer: 0,
       hint: 'Subtract the top numbers (4 − 1) and keep 5 on the bottom.',
       hintSw: 'Toa namba za juu (4 − 1) na uache 5 chini.',
@@ -162,8 +162,8 @@ const BASE_FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> 
       wrongOptionFeedback: {
         1: {
           misconceptionId: 'frac-add-across',
-          explanation: 'Never subtract the denominators (5 − 5). Keep the common bottom number 5.',
-          explanationSw: 'Usitoe asili (5 − 5). Acha namba ya chini ileile, yaani 5.',
+          explanation: 'Do not add the denominators (5 + 5 = 10). Keep the common bottom number 5.',
+          explanationSw: 'Usijumlishe asili (5 + 5 = 10). Acha namba ya chini ileile, yaani 5.',
         },
         2: {
           misconceptionId: 'frac-add-instead-sub',
@@ -501,8 +501,8 @@ const BASE_FRACTION_FALLS_TIER_POOLS: Record<AdaptiveTier, QuestActivityItem[]> 
       correctAnswer: 0,
       hint: 'Subtract the tops (5 − 2) and keep 6 on the bottom.',
       hintSw: 'Toa namba za juu (5 − 2) na uache 6 chini.',
-      explanation: '5/6 − 2/6 = 3/6.',
-      explanationSw: '5/6 − 2/6 = 3/6.',
+      explanation: '5/6 − 2/6 = 3/6. 3/6 can be simplified to 1/2.',
+      explanationSw: '5/6 − 2/6 = 3/6. 3/6 inaweza kurahisishwa kuwa 1/2.',
       wrongOptionFeedback: {
         1: {
           misconceptionId: 'frac-add-instead-sub',

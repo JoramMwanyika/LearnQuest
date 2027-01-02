@@ -89,12 +89,12 @@ function buildTierItems(tier: AdaptiveTier, targetPerOutcome = 8): QuestActivity
         candidate = makeActivity({
           id, tier, checkpointId: cp, strand: STRAND, subStrand: info.sub, outcomeCode: outcome, outcomeText: info.text,
           topic: 'Pythagorean Relationship', topicSw: 'Uhusiano wa Pythagoras',
-          prompt: `A ladder in ${town} leans against a wall forming a right triangle with base ${sa} m and height ${sb} m. What is the ladder length (hypotenuse)?`,
-          promptSw: `Ngazi mjini ${town} imeegemea ukuta na kuunda pembetatu mraba yenye kitako ${sa} m na kimo ${sb} m. Urefu wa ngazi ni upi?`,
+          prompt: `A support wire in ${town} stretches from a wall forming a right triangle with base ${sa} m and height ${sb} m. What is the length of the support wire (hypotenuse)?`,
+          promptSw: `Waya wa tegemeo mjini ${town} umetegemezwa ukutani na kuunda pembetatu mraba yenye kitako ${sa} m na kimo ${sb} m. Urefu wa waya huo ni upi?`,
           hint: 'Use a² + b² = c² and take the square root.',
           hintSw: 'Tumia a² + b² = c² kisha uchukue kipeuo cha pili.',
           explanation: `${sa}² + ${sb}² = ${sa * sa + sb * sb} = ${sc}², so hypotenuse = ${sc} m.`,
-          explanationSw: `${sa}² + ${sb}² = ${sc}², hivyo ngazi = ${sc} m.`,
+          explanationSw: `${sa}² + ${sb}² = ${sc}², hivyo waya wa tegemeo = ${sc} m.`,
           mcq: makeUniqueMcq(`${sc} m`, `${sc} m`, [
             { en: `${sa + sb} m`, sw: `${sa + sb} m`, id: 'added-sides-pythagoras', whyEn: 'Square the sides and add before taking the square root.', whySw: 'Piga mraba pande kwanza kabla ya kujumlisha.' },
             { en: `${sc + 2} m`, sw: `${sc + 2} m`, id: 'hypotenuse-estimate-error', whyEn: 'Check √(a² + b²).', whySw: 'Angalia √(a² + b²).' },

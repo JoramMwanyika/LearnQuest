@@ -359,8 +359,8 @@ function buildTierItems(tier: AdaptiveTier, targetPerOutcome = 11): QuestActivit
         candidate = meta(
           id, tier, cp, SUB_WHOLE, '1.1a',
           'Total Value of Digits', 'Thamani Jumla ya Tarakimu',
-          `A county census in ${town} records ${fmt(num)} people. What is the total value of digit ${digit} in ${fmt(num)}?`,
-          `Sensa ya kaunti ya ${town} inaonyesha watu ${fmt(num)}. Thamani jumla ya tarakimu ${digit} katika ${fmt(num)} ni ipi?`,
+          `A census report records ${fmt(num)} people. What is the total value of digit ${digit} in ${fmt(num)}?`,
+          `Ripoti ya sensa inaonyesha watu ${fmt(num)}. Thamani jumla ya tarakimu ${digit} katika ${fmt(num)} ni ipi?`,
           `Check the place value of ${digit}: it sits in the ${PLACE_EN[pickPos]} place.`,
           `Angalia thamani ya mahali ya ${digit}: iko kwenye nafasi ya ${PLACE_SW[pickPos]}.`,
           `Digit ${digit} is in the ${PLACE_EN[pickPos]} place, so its total value is ${digit} × ${fmt(Math.pow(10, pickPos))} = ${fmt(totalVal)}.`,
@@ -460,7 +460,8 @@ function buildTierItems(tier: AdaptiveTier, targetPerOutcome = 11): QuestActivit
       } else if (outcome === '1.1d') {
         const placePow = tier === 'gentle' ? 3 : tier === 'standard' ? 5 : 8;
         const unit = Math.pow(10, placePow);
-        const labelEn = PLACE_EN[placePow];
+        const labelEnRaw = PLACE_EN[placePow];
+        const labelEn = labelEnRaw.endsWith('s') ? labelEnRaw.slice(0, -1) : labelEnRaw;
         const labelSw = PLACE_SW[placePow];
         const raw = unit * (1 + Math.floor(rand() * 8)) + Math.floor(rand() * (unit - 10)) + 5;
         const rounded = Math.round(raw / unit) * unit;
@@ -649,8 +650,11 @@ function buildTierItems(tier: AdaptiveTier, targetPerOutcome = 11): QuestActivit
         const n = primeFactorPool[k % primeFactorPool.length];
         const powerForm = tier === 'challenge';
         const correct = formatPrimeFactorisation(n, powerForm);
-        const wrongComp = n % 4 === 0 ? `4 × ${n / 4}` : `2 × ${Math.floor(n / 2)} + 1`;
-        const wrongShift = formatPrimeFactorisation(n + 2, powerForm);
+        const factors = primeFactors(n);
+        const dropOne = factors.length > 1 ? Math.max(2, Math.floor(n / factors[0])) : Math.max(2, Math.floor(n / 2));
+        const wrongComp = n % 4 === 0 ? `4 × ${n / 4}` : `${factors[0]} × ${Math.floor(n / factors[0])}`;
+        const wrongShift = formatPrimeFactorisation(dropOne, powerForm);
+        const wrongShiftFinal = wrongShift === correct ? formatPrimeFactorisation(n + 2, powerForm) : wrongShift;
         candidate = meta(
           id, tier, cp, SUB_FACTORS, '1.2b',
           'Prime Factorisation', 'Vipengele Tasa',
@@ -668,10 +672,10 @@ function buildTierItems(tier: AdaptiveTier, targetPerOutcome = 11): QuestActivit
               whySw: 'Bado kuna kizidishi kisicho tasa; kigawe hadi zibaki tasa pekee.',
             },
             {
-              en: wrongShift, sw: wrongShift,
-              id: 'prime-factor-product-error',
-              whyEn: 'Multiply those factors back — they do not equal the target number.',
-              whySw: 'Zidisha vipengele hivyo — havitoi namba iliyoulizwa.',
+              en: wrongShiftFinal, sw: wrongShiftFinal,
+              id: 'prime-factor-missing-factor',
+              whyEn: 'You left out a prime factor — multiply them back to check against the target number.',
+              whySw: 'Umekosa kizidishi kimoja tasa — vizidishe tena kuhakiki na namba iliyoulizwa.',
             },
           ]),
           diff

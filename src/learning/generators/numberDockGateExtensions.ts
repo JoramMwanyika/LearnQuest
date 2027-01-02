@@ -1035,8 +1035,8 @@ function buildNumberDockTierExtensions(tier: AdaptiveTier): QuestActivityItem[] 
             {
               id: `${p}-gb-shp-3`, checkpointId: 'guardian-bridge', kind: 'short-problem',
               objectiveId: 'obj-math-nd-ops', topic: 'Money with BODMAS', topicSw: 'Pesa kwa BODMAS',
-              prompt: 'A shop receives KSh 120 and sells 4 loaves at KSh 65 each. What is the total money in KSh?',
-              promptSw: 'Duka linapokea KSh 120 na linauza mikate 4 kwa KSh 65 kila mmoja. Jumla ya pesa ni KSh ngapi?',
+              prompt: 'A shop has KSh 120 in the till, then sells 4 loaves at KSh 65 each. How much money is in the till now?',
+              promptSw: 'Duka lina KSh 120 kwenye droo, kisha linauza mikate 4 kwa KSh 65 kila mmoja. Kuna KSh ngapi kwenye droo sasa?',
               acceptedAnswers: ['380'],
               hint: 'Compute 120 + 4 × 65 (multiply before adding).', hintSw: 'Kokotoa 120 + 4 × 65 (zidisha kabla ya kujumlisha).',
               explanation: '120 + 260 = KSh 380.', explanationSw: '120 + 260 = KSh 380.',
@@ -1067,8 +1067,8 @@ function buildNumberDockTierExtensions(tier: AdaptiveTier): QuestActivityItem[] 
             {
               id: `${p}-gb-shp-3`, checkpointId: 'guardian-bridge', kind: 'short-problem',
               objectiveId: 'obj-math-nd-ops', topic: 'Money with BODMAS', topicSw: 'Pesa kwa BODMAS',
-              prompt: 'A trader starts with KSh 500, adds 6 crates sold at KSh 80 each, and spends 4 × KSh 25 on transport. How much remains in KSh?',
-              promptSw: 'Mfanyabiashara anaanza na KSh 500, anaongeza kreti 6 za KSh 80 kila moja, na anatumia 4 × KSh 25 kwa usafiri. Inabaki KSh ngapi?',
+              prompt: 'A trader starts with KSh 500, sells 6 crates at KSh 80 each, then pays KSh 25 transport on each of 4 trips. How much remains?',
+              promptSw: 'Mfanyabiashara anaanza na KSh 500, anauza kreti 6 kwa KSh 80 kila moja, kisha analipa KSh 25 za usafiri kwa kila safari 4. Inabaki KSh ngapi?',
               acceptedAnswers: ['880'],
               hint: 'Compute 500 + 6 × 80 − 4 × 25.', hintSw: 'Kokotoa 500 + 6 × 80 − 4 × 25.',
               explanation: '500 + 480 − 100 = KSh 880.', explanationSw: '500 + 480 − 100 = KSh 880.',
