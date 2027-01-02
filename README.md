@@ -184,7 +184,7 @@ There are no AWS credentials or secrets in this repository or in the browser.
 
 ```bash
 npx tsc -b --noEmit                # TypeScript check (passed)
-npm test                           # 70 Vitest tests (9 files), no AWS needed (passed)
+npm test                           # 71 Vitest tests (9 files), no AWS needed (passed)
 npm run build                      # Production build + PWA precache (passed)
 npx playwright test --workers=1    # 12 browser tests (7 spec files) in local Chrome (passed)
 ```
@@ -206,7 +206,7 @@ Live AWS Bedrock Guardrail (`learnquest-kito-child-safety`, Version `1`, `eu-nor
 | `src/learning/__tests__/allMathsIslands.test.ts` | All 6 islands open, exact XP, bespoke art, `>= 24`/tier, unseen-first ordering, `restoreActivitiesByIds` | **PASS** (5/5) |
 | `src/learning/__tests__/part1Bugs.test.ts` | Exact short-answer grading, `rrg-gb1` unique options, Maths first, crate retry exclusions | **PASS** (4/4) |
 | `src/learning/__tests__/safetyAndRecovery.test.ts` | Child-safety topic filter and per-user Kito rate limiting | **PASS** (2/2) |
-| `src/learning/__tests__/gateStructure.test.ts` | Strict 4-gate separation, counts/types, bilingual text, and misconception feedback across all 6 Maths islands × 3 tiers | **PASS** (11/11) |
+| `src/learning/__tests__/gateStructure.test.ts` | Strict 4-gate separation, counts/types, bilingual text, misconception feedback, and zero duplicate MCQ options across all 6 Maths islands × 3 tiers | **PASS** (12/12) |
 | `src/ai/__tests__/kitoOfflineGuide.test.ts` | Automatic active-question detection, 3+ distinct non-spoiling hints in EN/SW, Kenyan analogies (chapati, matatu, mangoes), zero `"eliminate"` advice, all 10 Number Dock topics covered | **PASS** (8/8) |
 | `src/ai/__tests__/hintMemory.test.ts` | Anonymous mistake & Kito-help recording (zero personal data), batch cap of 6 prioritized by need, Bedrock-upgraded offline hints served first, re-queueing after new misses | **PASS** (3/3) |
 | `e2e/adaptive.spec.ts` | 2 wrong answers drop to Guided immediately, reopen serves Guided, persists on reload | **PASS** (1/1) |
@@ -228,5 +228,5 @@ Live AWS Bedrock Guardrail (`learnquest-kito-child-safety`, Version `1`, `eu-nor
 ## Curriculum status & licence
 
 - **Curriculum:** Mathematics items are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**. On **29–30 December 2026**, LearnQuest was piloted in a tuition class with a **CBC teacher in Lamu, Kenya**, where **10 students** played the game and interacted with the **offline Kito assistant**.
-- **Review CSVs:** Exported for all 6 Grade 7 Maths islands in [docs/review/](docs/review/) (`number-dock`, `fraction-falls`, `shape-shore`, `data-dunes`, `ratio-reef`, `algebra-atoll`). The 5 newly exported files have blank `teacher_approve`, `teacher_change`, and `teacher_comment` columns ready for teacher sign-off. *(In-code `reviewStatus` tags remain `draft-kicd-review` until per-question teacher sign-off is recorded in the CSVs.)*
+- **Review CSVs:** All 6 Grade 7 Maths islands in [docs/review/](docs/review/) contain the CBC teacher-reviewed CSVs (`1,056` items total: **`946 Yes`**, **`107 Yes, with change`**, **`3 No`**): `number-dock` (495), `fraction-falls` (57), `shape-shore` (126), `data-dunes` (126), `ratio-reef` (126), and `algebra-atoll` (126). All 3 **`No`** duplicate-option items (`ddx-g-gb-3`, `ssx-g-tg-3`, `ssx-c-tg-4`) plus 4 bonus duplicates (`aax-g-tg-2`, `aax-s-tg-2`, `aax-c-tg-2`, `aax-g-tg-6`) have been **fixed and verified** by a permanent regression test in `gateStructure.test.ts`. The in-app badge now reads **`Teacher-reviewed · KICD 2021 draft`** (while any AI daily batch item stays labeled `Draft · AI batch · not yet teacher-reviewed`).
 - **Licence:** MIT © 2026 Joram Nyamawi Mwanyika.

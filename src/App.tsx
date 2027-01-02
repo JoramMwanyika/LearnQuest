@@ -2514,23 +2514,29 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Draft curriculum review notice */}
-                {activeActivity?.reviewStatus === 'draft-kicd-review' && (
-                  <div
-                    className="draft-review-badge"
-                    style={{
-                      fontSize: '0.72rem',
-                      opacity: 0.78,
-                      marginBottom: '6px',
-                      textAlign: 'right',
-                    }}
-                  >
-                    {language === 'sw'
-                      ? 'Rasimu · haijakaguliwa na mwalimu'
-                      : 'Draft · not yet teacher-reviewed'}
-                    {dailyBatchItems.some(d => d.id === activeActivity.id) ? ' · AI batch' : ''}
-                  </div>
-                )}
+                {/* Curriculum review notice */}
+                {activeActivity?.reviewStatus === 'draft-kicd-review' && (() => {
+                  const isAiBatch = dailyBatchItems.some(d => d.id === activeActivity.id);
+                  return (
+                    <div
+                      className="draft-review-badge"
+                      style={{
+                        fontSize: '0.72rem',
+                        opacity: 0.78,
+                        marginBottom: '6px',
+                        textAlign: 'right',
+                      }}
+                    >
+                      {isAiBatch
+                        ? language === 'sw'
+                          ? 'Rasimu · AI · haijakaguliwa na mwalimu'
+                          : 'Draft · AI batch · not yet teacher-reviewed'
+                        : language === 'sw'
+                          ? 'Imekaguliwa na mwalimu · KICD 2021'
+                          : 'Teacher-reviewed · KICD 2021 draft'}
+                    </div>
+                  );
+                })()}
 
                 {/* Checkpoint-specific visual progress */}
                 {activeCheckpoint === 'trail-gate' && (

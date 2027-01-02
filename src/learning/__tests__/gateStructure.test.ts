@@ -440,4 +440,26 @@ describe('Gate structure selection rules', () => {
     const ordered = [...(await loadSeenQuestionIds(islandId))];
     expect(ordered).toEqual(['q-b', 'q-c', 'q-a']);
   });
+
+  it('has zero duplicate MCQ options in English or Kiswahili across all 6 Maths islands × 3 tiers', () => {
+    const dupes: string[] = [];
+    const islands = ['number-dock', 'fraction-falls', 'shape-shore', 'data-dunes', 'ratio-reef', 'algebra-atoll'];
+    for (const islandId of islands) {
+      const pools = getTierPoolsForIsland('maths', islandId)!;
+      for (const tier of ['gentle', 'standard', 'challenge'] as const) {
+        for (const item of pools[tier]) {
+          if (item.kind !== 'mcq') continue;
+          const normEn = (item.options ?? []).map(o => o.trim().toLowerCase());
+          const normSw = (item.optionsSw ?? []).map(o => o.trim().toLowerCase());
+          if (new Set(normEn).size !== normEn.length) {
+            dupes.push(`${islandId}/${tier}/${item.id} EN: ${JSON.stringify(item.options)}`);
+          }
+          if (new Set(normSw).size !== normSw.length) {
+            dupes.push(`${islandId}/${tier}/${item.id} SW: ${JSON.stringify(item.optionsSw)}`);
+          }
+        }
+      }
+    }
+    expect(dupes).toEqual([]);
+  });
 });

@@ -213,25 +213,55 @@ function buildShapeShoreExtras(tier: AdaptiveTier): QuestActivityItem[] {
       'tg-3', 'trail-gate', SUB_ANGLES, '4.1b', 'Complementary Angles', 'Pembe Zinazokamilisha 90°',
       `Two angles form a right angle. One measures ${compA}°. What is the other?`,
       `Pembe mbili zinaunda pembe mraba. Moja ni ${compA}°. Nyingine ni ngapi?`,
-      [`${compB}°`, `${180 - compA}°`, `${compA * 2}°`],
-      [`${compB}°`, `${180 - compA}°`, `${compA * 2}°`],
+      [`${compB}°`, `${180 - compA}°`, `${compA * 2 === compB ? 120 : compA * 2}°`],
+      [`${compB}°`, `${180 - compA}°`, `${compA * 2 === compB ? 120 : compA * 2}°`],
       'Subtract from 90°.',
       'Toa kutoka 90°.',
       `90° − ${compA}° = ${compB}°.`,
       `90° − ${compA}° = ${compB}°.`,
-      fb('comp-use-180', 'Use 90° for a right angle, not 180°.', 'Tumia 90° kwa pembe mraba, si 180°.', 'comp-double', 'Do not double the given angle.', 'Usizidishe pembe iliyotolewa mara mbili.')
+      fb(
+        'comp-use-180',
+        'Use 90° for a right angle, not 180°.',
+        'Tumia 90° kwa pembe mraba, si 180°.',
+        compA * 2 === compB ? 'comp-too-large' : 'comp-double',
+        compA * 2 === compB
+          ? '120° is larger than a right angle — complementary angles sum to 90°.'
+          : 'Do not double the given angle.',
+        compA * 2 === compB
+          ? '120° ni kubwa kuliko pembe mraba — pembe hizi hujumlisha 90°.'
+          : 'Usizidishe pembe iliyotolewa mara mbili.'
+      )
     ),
     baseMcq(
       'tg-4', 'trail-gate', SUB_ANGLES, '4.1c', 'Vertically Opposite Angles', 'Pembe Zinazokabiliana',
       `Two straight lines cross, forming an angle of ${60 + scale * 10}°. What is the vertically opposite angle?`,
       `Mistari miwili iliyonyooka inakatana na kuunda pembe ya ${60 + scale * 10}°. Pembe inayokabiliana nayo ni ipi?`,
-      [`${60 + scale * 10}°`, `${180 - (60 + scale * 10)}°`, `${(60 + scale * 10) * 2}°`],
-      [`${60 + scale * 10}°`, `${180 - (60 + scale * 10)}°`, `${(60 + scale * 10) * 2}°`],
+      [
+        `${60 + scale * 10}°`,
+        `${180 - (60 + scale * 10) === 60 + scale * 10 ? (60 + scale * 10) / 2 : 180 - (60 + scale * 10)}°`,
+        `${(60 + scale * 10) * 2}°`,
+      ],
+      [
+        `${60 + scale * 10}°`,
+        `${180 - (60 + scale * 10) === 60 + scale * 10 ? (60 + scale * 10) / 2 : 180 - (60 + scale * 10)}°`,
+        `${(60 + scale * 10) * 2}°`,
+      ],
       'Vertically opposite angles are equal.',
       'Pembe zinazokabiliana ni sawa.',
       `Vertically opposite angles are equal, so it is ${60 + scale * 10}°.`,
       `Pembe zinazokabiliana ni sawa, hivyo ni ${60 + scale * 10}°.`,
-      fb('vopp-subtract-180', 'Angles on the same line sum to 180°, but opposite angles are equal.', 'Pembe kwenye mstari mmoja ni 180°, lakini zinazokabiliana ni sawa.', 'vopp-double', 'Do not double the angle.', 'Usizidishe pembe mara mbili.')
+      fb(
+        180 - (60 + scale * 10) === 60 + scale * 10 ? 'vopp-half' : 'vopp-subtract-180',
+        180 - (60 + scale * 10) === 60 + scale * 10
+          ? 'Do not halve the angle — vertically opposite angles are equal.'
+          : 'Angles on the same line sum to 180°, but opposite angles are equal.',
+        180 - (60 + scale * 10) === 60 + scale * 10
+          ? 'Usigawe pembe nusu — pembe zinazokabiliana ni sawa.'
+          : 'Pembe kwenye mstari mmoja ni 180°, lakini zinazokabiliana ni sawa.',
+        'vopp-double',
+        'Do not double the angle.',
+        'Usizidishe pembe mara mbili.'
+      )
     ),
     baseMcq(
       'tg-5', 'trail-gate', SUB_CONST, '4.2a', 'Polygon Name', 'Jina la Poligoni',
