@@ -4,19 +4,18 @@ import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import './styles.css';
 
-// Register service worker safely: only reload when an existing SW is replaced,
-// never on a brand-new first visit (which causes an unnecessary flash/double load).
+// Track service worker updates without force-reloading mid-interaction
+// (calling window.location.reload() on controllerchange looked like a crash when
+// clicking "Start Your Adventure" right after a deploy). The next natural load
+// picks up the newly activated build automatically.
 if ('serviceWorker' in navigator) {
   let hadController = Boolean(navigator.serviceWorker.controller);
-  let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) {
       hadController = true;
       return;
     }
-    if (refreshing) return;
-    refreshing = true;
-    window.location.reload();
+    window.dispatchEvent(new CustomEvent('learnquest:sw-updated'));
   });
 }
 
