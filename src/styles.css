@@ -4052,3 +4052,24 @@ body.lq-game-active .game-world-shell{
   border:1px solid #bae6fd;
   white-space:nowrap;
 }
+.kito-source-pill{
+  display:inline-flex;
+  align-items:center;
+  padding:2px 8px;
+  margin-left:6px;
+  border-radius:999px;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:0.01em;
+  white-space:nowrap;
+}
+.kito-source-pill.is-cloud{
+  background:#dcfce7;
+  color:#166534;
+  border:1px solid #86efac;
+}
+.kito-source-pill.is-offline{
+  background:#fef3c7;
+  color:#92400e;
+  border:1px solid #fcd34d;
+}

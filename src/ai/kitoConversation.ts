@@ -936,7 +936,7 @@ export async function generateKitoReply(params: {
       return {
         text: mathAnswer.text,
         chunks: splitIntoSpeechChunks(mathAnswer.text),
-        source: 'ai-live',
+        source: 'offline',
       };
     }
 
@@ -945,7 +945,7 @@ export async function generateKitoReply(params: {
       return {
         text: timeAnswer.text,
         chunks: splitIntoSpeechChunks(timeAnswer.text),
-        source: 'ai-live',
+        source: 'offline',
       };
     }
 
@@ -954,7 +954,7 @@ export async function generateKitoReply(params: {
       return {
         text: wikiAnswer.text,
         chunks: splitIntoSpeechChunks(wikiAnswer.text),
-        source: 'ai-live',
+        source: 'offline',
       };
     }
   }

@@ -142,6 +142,22 @@ export default function KitoTutorModal({ isOpen, context, onClose }: Props) {
           <div className="kito-min-brand">
             <span className="kito-min-dot" data-state={turnState} aria-hidden="true" />
             <strong>Kito</strong>
+            <span
+              className={`kito-source-pill ${lastKitoMsg?.source === 'ai-live' ? 'is-cloud' : 'is-offline'}`}
+              title={
+                lastKitoMsg?.source === 'ai-live'
+                  ? lang === 'sw'
+                    ? 'Majibu ya mtandaoni (Amazon Bedrock)'
+                    : 'Online reply (Amazon Bedrock)'
+                  : lang === 'sw'
+                    ? 'Inatumia vidokezo na mifano ya offline'
+                    : 'Using offline hints & analogies'
+              }
+            >
+              {lastKitoMsg?.source === 'ai-live'
+                ? lang === 'sw' ? 'Wingu · Bedrock' : 'Cloud · Bedrock'
+                : lang === 'sw' ? 'Vidokezo Offline' : 'Offline Hints'}
+            </span>
           </div>
 
           <div className="kito-min-actions">
