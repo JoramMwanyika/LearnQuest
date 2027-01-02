@@ -4,7 +4,7 @@ Category: `#social-good` · Built for the AWS "Amplify Your Ideas" hackathon wit
 
 - **Live app:** https://learnquest-final.amplify.app
 - **Preview environment:** https://preview-sjib--learnquest-final.amplify.app
-- **Demo Video:** https://youtu.be/_rn715UUY_A
+- **Demo Video:** https://youtu.be/_cFHZ4le-7w
 - **Screenshots:**
   - World map: [docs/screenshots/world-map.png](docs/screenshots/world-map.png)
   - Number Dock island: [docs/screenshots/number-dock-island.png](docs/screenshots/number-dock-island.png)

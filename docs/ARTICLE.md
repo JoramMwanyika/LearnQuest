@@ -4,6 +4,7 @@
 **Suggested tags:** `aws-amplify`, `amazon-bedrock`, `social-good`, `education`, `pwa`, `typescript` *(do NOT use `agentcore` — LearnQuest uses the Bedrock Converse API via Hono `/api/kito`, not AgentCore Runtime.)*
 
 - **Live app:** https://learnquest-final.amplify.app
+- **Demo Video:** https://youtu.be/_cFHZ4le-7w
 - **Source:** https://github.com/JoramMwanyika/LearnQuest
 
 ---
