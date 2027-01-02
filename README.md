@@ -228,5 +228,5 @@ Live AWS Bedrock Guardrail (`learnquest-kito-child-safety`, Version `1`, `eu-nor
 ## Curriculum status & licence
 
 - **Curriculum:** Mathematics items are tagged to the **KICD Grade 7 Mathematics 2021 DRAFT** (`kicd-2021-draft`) and are **not claimed as 2024 aligned**. On **29–30 December 2026**, LearnQuest was piloted in a tuition class with a **CBC teacher in Lamu, Kenya**, where **10 students** played the game and interacted with the **offline Kito assistant**.
-- **Review CSVs:** [docs/review/fraction-falls-kicd-review.csv](docs/review/fraction-falls-kicd-review.csv) is currently exported in the repo. *(In-code `reviewStatus` tags remain `draft-kicd-review` until per-question teacher sign-off is recorded in the CSVs.)*
+- **Review CSVs:** Exported for all 6 Grade 7 Maths islands in [docs/review/](docs/review/) (`number-dock`, `fraction-falls`, `shape-shore`, `data-dunes`, `ratio-reef`, `algebra-atoll`). The 5 newly exported files have blank `teacher_approve`, `teacher_change`, and `teacher_comment` columns ready for teacher sign-off. *(In-code `reviewStatus` tags remain `draft-kicd-review` until per-question teacher sign-off is recorded in the CSVs.)*
 - **Licence:** MIT © 2026 Joram Nyamawi Mwanyika.

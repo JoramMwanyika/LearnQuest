@@ -85,6 +85,6 @@ All Mathematics questions are tagged to the **KICD Grade 7 Mathematics 2021 DRAF
 
 - **Pilot testing (29–30 December 2026, Lamu, Kenya):** In a tuition class with a **CBC teacher in Lamu, Kenya**, **10 students** played LearnQuest and interacted with the **offline Kito assistant**.
 - **What changed from feedback:** Kito's offline hints were upgraded from generic advice to concrete Kenyan real-life analogies (such as comparing chapatis for fractions and matatu timetables for LCM) and expanded across all 10 Number Dock topics.
-- **Per-question review CSVs:** [docs/review/fraction-falls-kicd-review.csv](review/fraction-falls-kicd-review.csv) is in the repo. In-code `reviewStatus` tags remain `draft-kicd-review` until the teacher's per-question remarks are recorded in CSVs across all six islands.
+- **Per-question review CSVs:** Exported for all 6 Grade 7 Maths islands in [docs/review/](review/) (`number-dock`, `fraction-falls`, `shape-shore`, `data-dunes`, `ratio-reef`, `algebra-atoll`), with blank `teacher_approve`, `teacher_change`, and `teacher_comment` columns ready for the teacher's remarks. In-code `reviewStatus` tags remain `draft-kicd-review` until those remarks are recorded.
 - **Online Kito status:** Online Kito and `POST /api/kito/improve-hints` are built and wired, but my account's Bedrock daily token limit currently blocks live replies.
 - **December AWS bill:** My December 2026 AWS bill was `[CHECK IN BILLING CONSOLE — run aws login first]`. Playing the game and offline hints make no AI calls.
